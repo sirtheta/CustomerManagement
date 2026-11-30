@@ -67,7 +67,7 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^10.6.0",
-    "@napi-rs/canvas": "^1.1.1",
+    "@napi-rs/canvas": "^1.2.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.2",
