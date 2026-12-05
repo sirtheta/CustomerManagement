@@ -611,7 +611,7 @@
 
       <div class="callout tip">
         <div class="ic">🧾</div>
-        <div><strong>PDF &amp; QR-Rechnung</strong> Jede Rechnung lässt sich als PDF mit eingebetteter Schweizer QR-Rechnung herunterladen – inklusive Zahlteil zum Einscannen im E-Banking. Das PDF nennt die Kundennummer und, falls hinterlegt, die UID und geht an die Rechnungsadresse des Kunden.</div>
+        <div><strong>PDF &amp; QR-Rechnung</strong> Jede Rechnung lässt sich als PDF mit eingebetteter Schweizer QR-Rechnung herunterladen – inklusive Zahlteil zum Einscannen im E-Banking. Das PDF nennt die Kundennummer und, falls hinterlegt, die UID und geht an die Rechnungsadresse des Kunden. Ist die Rechnung bereits vollständig bezahlt, fehlt der Zahlteil; stattdessen steht «Betrag am … dankend erhalten» an der Stelle von «Zahlbar bis».</div>
       </div>
 
       <h3 class="sub" id="zahlungen">Zahlungen erfassen &amp; Offene Posten</h3>
@@ -623,6 +623,10 @@
       <div class="callout tip">
         <div class="ic">💡</div>
         <div><strong>Überzahlung</strong> Übersteigt eine Zahlung den Restbetrag, fragt das System nach einer Bestätigung. Der Überschuss wird als Überzahlung ausgewiesen, es entsteht kein Kundenguthaben.</div>
+      </div>
+      <div class="callout tip">
+        <div class="ic">💵</div>
+        <div><strong>Schon bar bezahlt?</strong> Rechnung als Entwurf erfassen, den Status auf «Bezahlt» setzen und erst dann versenden oder das PDF herunterladen. Die Rechnung erhält dabei ihre Nummer, der Betrag wird mit dem heutigen Datum als Zahlung gebucht, und das PDF kommt ohne QR-Zahlteil, dafür mit dem Vermerk «Betrag am … dankend erhalten». Der vorgeschlagene E-Mail-Text dankt ebenfalls für die Zahlung statt «Zahlbar bis» zu nennen (ausser in den Einstellungen ist eine eigene Text-Vorlage gesetzt). Teilbezahlte Rechnungen behalten den Zahlteil.</div>
       </div>
       <p>Der Status lässt sich nicht von Hand zurück auf «Versendet» oder «Überfällig» setzen, solange Zahlungen erfasst sind – zuerst die Zahlungen löschen. Versendete Rechnungen können generell nicht gelöscht werden, also auch nicht Rechnungen mit Zahlungen; Kunden mit Rechnungen lassen sich nur archivieren (siehe unten).</p>
       <p>Unter <strong>Buchhaltung → Offene Posten</strong> (Schaltfläche «Offene Posten») sind alle unbezahlten Forderungen per <strong>Stichtag</strong> aufgelistet: mit Restbetrag, Altersstruktur (nicht fällig, 1–30, 31–60, 61–90 und über 90 Tage überfällig), Summen pro Kunde und CSV-Export. Für den Stichtag zählen nur Rechnungen und Zahlungen bis zu diesem Datum.</p>
@@ -853,7 +857,7 @@
       </div>
       <p><strong>Wo gelten die Platzhalter?</strong></p>
       <ul>
-        <li><strong>Rechnungen</strong> – verwenden die Vorlage aus den Einstellungen. Im Versanddialog erscheint der Text bereits ausgefüllt und lässt sich vor dem Senden anpassen; auch dort eingetippte Platzhalter werden beim Versand ersetzt.</li>
+        <li><strong>Rechnungen</strong> – verwenden die Vorlage aus den Einstellungen. Im Versanddialog erscheint der Text bereits ausgefüllt und lässt sich vor dem Senden anpassen; auch dort eingetippte Platzhalter werden beim Versand ersetzt. Ohne eigene Text-Vorlage dankt der Standardtext einer bereits vollständig bezahlten Rechnung für die Zahlung («Den Betrag haben wir am … dankend erhalten.») statt «Zahlbar bis» zu nennen.</li>
         <li><strong>Abo-Rechnungen</strong> – die Vorlage wird beim Erstellen des Entwurfs eingesetzt. Nur <code>{documentNumber}</code>, <code>{totalAmount}</code>, <code>{companyName}</code> und <code>{topic}</code> bleiben bis zur Freigabe unter «Ausstehende E-Mails» offen, weil sich Nummer, Betrag, Absender und Thema bis dahin noch ändern können. Wurde das Thema im Entwurf gelöscht, verschwindet die Stelle beim Versand samt «für «…»» bzw. Trennzeichen. Andere Platzhalter, die du dort selbst in den Text schreibst, werden nicht ersetzt.</li>
         <li><strong>Gutschriften und Offerten</strong> – haben feste Standardtexte, die sich nicht in den Einstellungen ändern lassen. Im Versanddialog kannst du den Vorschlag anpassen; eingetippte Platzhalter werden beim Versand ersetzt.</li>
         <li><strong>Mahnungen</strong> – haben je Stufe einen festen Standardtext. Er erscheint auf der Mahnungskarte schon ausgefüllt (Nummer, Kontaktperson, Firma, offener Betrag, Fälligkeitsdatum) und lässt sich anpassen; hier eingetippte Platzhalter werden <strong>nicht</strong> mehr ersetzt, schreibe Werte also direkt aus.</li>

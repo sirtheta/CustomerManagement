@@ -17,7 +17,7 @@ versende sie per E-Mail und behalte offene Zahlungen, Mahnungen und deinen Umsat
 
 - 👥 **Kundenverwaltung** mit Firmen-/Kontaktdaten, Kundennummer, UID, abweichender Rechnungsadresse und -E-Mail, eigener Zahlungsfrist und Datei-Uploads pro Kunde; Kunden mit Rechnungen werden archiviert statt gelöscht
 - 📄 **Offerten & Rechnungen** mit klarem Status-Workflow (Entwurf → Versendet → Bezahlt …)
-- 🇨🇭 **Schweizer QR-Rechnung** als fertiges PDF inkl. IBAN und Firmenlogo, optional mit Rundung auf 5 Rappen
+- 🇨🇭 **Schweizer QR-Rechnung** als fertiges PDF inkl. IBAN und Firmenlogo, optional mit Rundung auf 5 Rappen; bereits (bar) bezahlte Rechnungen ohne Zahlteil, mit Vermerk «dankend erhalten»
 - ↩️ **Gutschriften** zu versendeten Rechnungen, die den offenen Betrag reduzieren
 - 💳 **Zahlungen & Teilzahlungen** pro Rechnung, mit Liste der offenen Posten (inkl. Altersstruktur und CSV)
 - 🏦 **Bankimport (CAMT.053)**: Kontoauszug hochladen, Zahlungen den Rechnungen zuordnen und Belastungen als Ausgaben übernehmen
