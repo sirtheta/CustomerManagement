@@ -2,6 +2,7 @@ import type { SendMailOptions } from "nodemailer";
 import type { ApplicationSettings, CompanyInformation, Customer, Invoice, Quote, SenderProfile } from "@prisma/client";
 import { senderDisplayName } from "@/lib/sender-profile";
 import { billingEmail } from "@/lib/customer-billing";
+import { paidInFullDate } from "@/lib/paid-invoice";
 import { createSettingsTransport, isEmailDisabled, settingsSender } from "@/lib/smtp";
 import {
   fillPlaceholders,
@@ -39,6 +40,7 @@ export async function sendInvoiceEmail(
     isCreditNote,
     hasCustomText: Boolean(invoice.customUserText),
     hasTopic: Boolean(invoice.topic),
+    isPaid: paidInFullDate(invoice) != null,
   });
   const values = { ...invoicePlaceholders(invoice, senderDisplayName(settings.companyInfo, invoice.senderProfile)), documentNumber };
 

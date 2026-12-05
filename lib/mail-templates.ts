@@ -3,6 +3,7 @@ import { customerDisplayName, type CustomerNameFields } from "@/lib/customer-dis
 import { buildSalutation, type SalutationFields } from "@/lib/salutation";
 import { MAX_REMINDER_LEVEL, reminderTitle } from "@/lib/reminder-charges";
 import { removeEmptyPlaceholder } from "@/lib/document-topic";
+import { paidInFullDate } from "@/lib/paid-invoice";
 
 /**
  * Mail placeholders and default texts for every customer mail (invoice, credit
@@ -20,6 +21,7 @@ export type PlaceholderKey =
   | "totalAmount"
   | "date"
   | "dueDate"
+  | "paidDate"
   | "validUntil"
   | "customUserText";
 
@@ -72,6 +74,10 @@ export type InvoiceMailSource = {
   dueDate: Date;
   customUserText: string | null;
   customer: MailCustomer;
+  /** Paid in full (`paidInFullDate`): the default text thanks for the payment instead of naming the due date. */
+  state?: string | null;
+  paidDate?: Date | null;
+  creditNoteForId?: number | null;
 };
 
 export type QuoteMailSource = {
@@ -86,6 +92,7 @@ export type QuoteMailSource = {
 
 /** Values for an invoice or credit note; credit notes are stored negative, the mail shows the amount. */
 export function invoicePlaceholders(invoice: InvoiceMailSource, companyName: string): PlaceholderValues {
+  const paidOn = paidInFullDate(invoice);
   return {
     documentNumber: invoice.documentNumber ?? undefined,
     topic: invoice.topic ?? "",
@@ -96,6 +103,7 @@ export function invoicePlaceholders(invoice: InvoiceMailSource, companyName: str
     totalAmount: formatCurrency(Math.abs(invoice.totalAmount.toNumber())),
     date: formatDate(invoice.date),
     dueDate: formatDate(invoice.dueDate),
+    paidDate: paidOn ? formatDate(paidOn) : undefined,
     customUserText: invoice.customUserText ?? "",
   };
 }
@@ -152,6 +160,18 @@ export function defaultInvoiceBody(hasCustomText: boolean, hasTopic = false): st
   return `{salutation}\n\nanbei erhalten Sie die Rechnung Nr. {documentNumber}${topicPhrase(hasTopic)} vom {date} über {totalAmount}.\n\n${customTextParagraph(hasCustomText)}Zahlbar bis: {dueDate}\n\nMit freundlichen Grüssen\n{companyName}`;
 }
 
+/** Default text for an invoice paid in full before it is sent (e.g. cash): no due date, thanks for the payment. */
+export function defaultPaidInvoiceBody(hasCustomText: boolean, hasTopic = false): string {
+  return `{salutation}
+
+anbei erhalten Sie die Rechnung Nr. {documentNumber}${topicPhrase(hasTopic)} vom {date} über {totalAmount}.
+
+${customTextParagraph(hasCustomText)}Den Betrag haben wir am {paidDate} dankend erhalten.
+
+Mit freundlichen Grüssen
+{companyName}`;
+}
+
 // Credit notes have no due date and no custom text.
 export function defaultCreditNoteBody(hasTopic = false): string {
   return `{salutation}\n\nanbei erhalten Sie die Gutschrift Nr. {documentNumber}${topicPhrase(hasTopic)} vom {date} über {totalAmount}.\n\nMit freundlichen Grüssen\n{companyName}`;
@@ -172,16 +192,20 @@ type InvoiceTemplateSettings = {
  * Unfilled subject/body for an invoice mail: the templates from the settings
  * (an empty one counts as unset), else the defaults. Credit notes always use
  * their own wording, because the invoice templates talk about a due date.
+ * A paid invoice (`isPaid`) falls back to `defaultPaidInvoiceBody`; a custom
+ * body template from the settings is kept as it is.
  */
 export function invoiceMailTemplate(
   settings: InvoiceTemplateSettings,
-  opts: { isCreditNote: boolean; hasCustomText: boolean; hasTopic?: boolean }
+  opts: { isCreditNote: boolean; hasCustomText: boolean; hasTopic?: boolean; isPaid?: boolean }
 ): MailTemplate {
   const hasTopic = opts.hasTopic ?? false;
   if (opts.isCreditNote) return { subject: defaultCreditNoteSubject(hasTopic), body: defaultCreditNoteBody(hasTopic) };
   return {
     subject: settings?.emailSubjectTemplate || defaultInvoiceSubject(hasTopic),
-    body: settings?.emailBodyTemplate || defaultInvoiceBody(opts.hasCustomText, hasTopic),
+    body:
+      settings?.emailBodyTemplate ||
+      (opts.isPaid ? defaultPaidInvoiceBody : defaultInvoiceBody)(opts.hasCustomText, hasTopic),
   };
 }
 
@@ -203,6 +227,7 @@ export function invoiceMail(
     isCreditNote: invoice.creditNoteForId != null,
     hasCustomText: Boolean(invoice.customUserText),
     hasTopic: Boolean(invoice.topic),
+    isPaid: paidInFullDate(invoice) != null,
   });
   const values = invoicePlaceholders(invoice, companyName);
   return { subject: fillPlaceholders(template.subject, values), body: fillPlaceholders(template.body, values) };
