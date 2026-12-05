@@ -419,6 +419,23 @@ describe("generateInvoicePdf drafts", () => {
     expect(pageText[1]).toContain("Zahlteil");
   });
 
+  it("leaves out the QR page of a fully paid invoice and prints the payment date instead", async () => {
+    const paid = invoiceFor("I-26010001", { state: "Paid", paidDate: new Date("2026-01-15T00:00:00Z") });
+    const { numPages, pageText } = await extractText(await generateInvoicePdf(paid, settings));
+    expect(numPages).toBe(1);
+    expect(pageText[0]).toContain("Betrag am 15.01.2026 dankend erhalten.");
+    expect(pageText[0]).not.toContain("Zahlbar bis");
+    expect(pageText[0]).not.toContain("Zahlteil");
+  });
+
+  it("keeps the QR page of a partially paid invoice", async () => {
+    const partial = invoiceFor("I-26010001", { state: "PartiallyPaid", paidDate: null });
+    const { numPages, pageText } = await extractText(await generateInvoicePdf(partial, settings));
+    expect(numPages).toBe(2);
+    expect(pageText[0]).toContain("Zahlbar bis");
+    expect(pageText[0]).not.toContain("dankend erhalten");
+  });
+
   it("tells on the draft that the QR slip is added when sending", async () => {
     const { pageText } = await extractText(await generateInvoicePdf(invoiceFor(null), settings));
     expect(pageText.join(" ")).toContain("QR-Einzahlungsschein wird beim Senden angefügt");
