@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.12.0](https://github.com/sirtheta/CustomerManagement/compare/customer-management-v1.11.1...customer-management-v1.12.0) (2026-12-06)
+
+
+### Features
+
+* **invoices:** omit QR slip on fully paid invoices ([#237](https://github.com/sirtheta/CustomerManagement/issues/237)) ([aa4c3e6](https://github.com/sirtheta/CustomerManagement/commit/aa4c3e6e163381a8092ace426fa6339014125bcf))
+
+
+### Bug Fixes
+
+* **invoices:** keep QR slip on invoices paid after sending ([#241](https://github.com/sirtheta/CustomerManagement/issues/241)) ([8492809](https://github.com/sirtheta/CustomerManagement/commit/84928097b3132125b1f466010b15b105a0664fba))
+* text for setup step ([dbf9d77](https://github.com/sirtheta/CustomerManagement/commit/dbf9d7767c6c1247d7c7729a47f6cf23e88fbd78))
+
 ## [1.11.1](https://github.com/sirtheta/CustomerManagement/compare/customer-management-v1.11.0...customer-management-v1.11.1) (2026-11-19)
 
 
