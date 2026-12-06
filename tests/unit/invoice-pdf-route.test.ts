@@ -97,16 +97,30 @@ describe("GET /api/invoices/[id]/pdf", () => {
     expect(readCache).toHaveBeenCalledWith("inv-1-v4-nI-260700001-t1");
   });
 
-  it("keys the cache on the payment date of a paid invoice, so the QR slip disappears once it is paid", async () => {
+  it("keys the cache on the payment date of an invoice paid on issue, which has no QR slip", async () => {
     vi.mocked(readCache).mockResolvedValue(Buffer.from("x"));
     vi.mocked(prisma.invoice.findUnique).mockResolvedValue({
       ...invoice,
       state: "Paid",
       paidDate: new Date("2026-07-15T00:00:00Z"),
+      paidOnIssue: true,
       creditNoteForId: null,
     } as never);
     await GET(req(), ctx("1"));
     expect(readCache).toHaveBeenCalledWith("inv-1-v3-nI-260700001-t1-p2026-07-15");
+  });
+
+  it("keeps the plain cache key of an invoice paid after it was issued (its PDF does not change)", async () => {
+    vi.mocked(readCache).mockResolvedValue(Buffer.from("x"));
+    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({
+      ...invoice,
+      state: "Paid",
+      paidDate: new Date("2026-07-15T00:00:00Z"),
+      paidOnIssue: false,
+      creditNoteForId: null,
+    } as never);
+    await GET(req(), ctx("1"));
+    expect(readCache).toHaveBeenCalledWith("inv-1-v3-nI-260700001-t1");
   });
 
   it("uses a draft file name and a cache key without number for drafts", async () => {

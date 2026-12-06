@@ -59,6 +59,9 @@ model Invoice {
   discountPercent Decimal  @default(0)
   state          InvoiceState     @default(Draft)
   paidDate       DateTime?
+  /// Paid in full when it left Draft (manual Draft -> Paid, e.g. cash): its PDF has no QR slip.
+  /// Cleared once the invoice is no longer Paid; invoices paid after they were issued keep the QR slip.
+  paidOnIssue    Boolean          @default(false)
   creditNoteForId Int?
   sourceQuoteId  Int?
   senderProfileId Int?

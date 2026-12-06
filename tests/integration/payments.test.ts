@@ -110,6 +110,26 @@ describe("payments against a real database", () => {
     expect(row.paidDate).toBeNull();
   });
 
+  it("keeps paidOnIssue while Paid and clears it once the invoice is no longer Paid", async () => {
+    const inv = await seedInvoice(100);
+    const { paymentId } = await recordRemainingPayment(
+      {
+        invoiceId: inv.id,
+        date: new Date("2026-02-01"),
+        source: "manual",
+        actor,
+        onCreated: async (tx) => {
+          await tx.invoice.update({ where: { id: inv.id }, data: { paidOnIssue: true } });
+        },
+      },
+      db.prisma
+    ) as { paymentId: number };
+    expect((await db.prisma.invoice.findUniqueOrThrow({ where: { id: inv.id } })).paidOnIssue).toBe(true);
+
+    await deletePayment({ paymentId, actor }, db.prisma);
+    expect((await db.prisma.invoice.findUniqueOrThrow({ where: { id: inv.id } })).paidOnIssue).toBe(false);
+  });
+
   it("concurrent recordRemainingPayment calls book the remainder only once", async () => {
     const inv = await seedInvoice(100);
     const params = { invoiceId: inv.id, date: new Date("2026-02-01"), source: "manual" as const, actor };

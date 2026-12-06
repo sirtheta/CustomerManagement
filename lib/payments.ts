@@ -80,7 +80,11 @@ async function recalculateInvoiceState(
     paidDate = last?.date ?? null;
   }
 
-  await db.invoice.update({ where: { id: invoiceId }, data: { state: to, paidDate } });
+  // paidOnIssue only means something while Paid: a later payment of a reopened invoice keeps the QR slip.
+  await db.invoice.update({
+    where: { id: invoiceId },
+    data: { state: to, paidDate, ...(to === "Paid" ? {} : { paidOnIssue: false }) },
+  });
   // A partial payment keeps the reminder (level, notices, snooze): the remainder
   // is reminded further. Paid, Canceled, Sent or nothing left open drop it.
   const remainingRappen = toRappen(invoice.totalAmount) - creditedRappen - paidRappen;

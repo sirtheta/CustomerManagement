@@ -43,7 +43,7 @@ export async function GET(
   const filename = invoice.documentNumber
     ? `${prefix}-${invoice.documentNumber}.pdf`
     : `entwurf-${invoice.id}.pdf`;
-  // A payment does not bump the version, but a fully paid invoice drops its QR slip.
+  // Marking a draft paid does not bump the version, but an invoice paid on issue drops its QR slip.
   const paidOn = paidInFullDate(invoice);
   const paidSuffix = paidOn ? `-p${paidOn.toISOString().slice(0, 10)}` : "";
   const cacheKey = `inv-${invoiceId}-v${invoice.version}-n${invoice.documentNumber ?? "draft"}-t${themeRevision(settings.pdfTheme)}${senderProfileCacheSuffix(invoice.senderProfile)}${paidSuffix}`;
