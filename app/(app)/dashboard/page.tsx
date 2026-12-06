@@ -107,7 +107,7 @@ export default async function DashboardPage() {
           {
             label: "Firmendaten und IBAN erfassen",
             hint: missingCompanyData.length
-              ? `Es fehlt noch: ${missingCompanyData.join(", ")}. Ohne IBAN haben Rechnungen keinen QR-Einzahlungsschein.`
+              ? `Es fehlt noch: ${missingCompanyData.join(", ")}.`
               : undefined,
             href: "/settings",
             done: missingCompanyData.length === 0,
