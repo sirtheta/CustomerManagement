@@ -419,13 +419,29 @@ describe("generateInvoicePdf drafts", () => {
     expect(pageText[1]).toContain("Zahlteil");
   });
 
-  it("leaves out the QR page of a fully paid invoice and prints the payment date instead", async () => {
-    const paid = invoiceFor("I-26010001", { state: "Paid", paidDate: new Date("2026-01-15T00:00:00Z") });
+  it("leaves out the QR page of an invoice paid on issue and prints the payment date instead", async () => {
+    const paid = invoiceFor("I-26010001", {
+      state: "Paid",
+      paidDate: new Date("2026-01-15T00:00:00Z"),
+      paidOnIssue: true,
+    });
     const { numPages, pageText } = await extractText(await generateInvoicePdf(paid, settings));
     expect(numPages).toBe(1);
     expect(pageText[0]).toContain("Betrag am 15.01.2026 dankend erhalten.");
     expect(pageText[0]).not.toContain("Zahlbar bis");
     expect(pageText[0]).not.toContain("Zahlteil");
+  });
+
+  it("keeps the QR page of an invoice paid after it was issued, so it matches the sent PDF", async () => {
+    const paidLater = invoiceFor("I-26010001", {
+      state: "Paid",
+      paidDate: new Date("2026-01-15T00:00:00Z"),
+      paidOnIssue: false,
+    });
+    const { numPages, pageText } = await extractText(await generateInvoicePdf(paidLater, settings));
+    expect(numPages).toBe(2);
+    expect(pageText[0]).toContain("Zahlbar bis");
+    expect(pageText[0]).not.toContain("dankend erhalten");
   });
 
   it("keeps the QR page of a partially paid invoice", async () => {

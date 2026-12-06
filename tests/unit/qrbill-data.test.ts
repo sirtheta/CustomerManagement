@@ -183,6 +183,7 @@ describe("QRBill data preparation", () => {
         version: 1,
         state: "Draft",
         paidDate: null,
+        paidOnIssue: false,
         totalAmount: 1250.9 as unknown as import("@prisma/client").Prisma.Decimal,
         discountPercent: 0 as unknown as import("@prisma/client").Prisma.Decimal,
         customUserText: null,

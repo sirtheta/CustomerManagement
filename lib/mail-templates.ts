@@ -74,9 +74,10 @@ export type InvoiceMailSource = {
   dueDate: Date;
   customUserText: string | null;
   customer: MailCustomer;
-  /** Paid in full (`paidInFullDate`): the default text thanks for the payment instead of naming the due date. */
+  /** Paid on issue (`paidInFullDate`): the default text thanks for the payment instead of naming the due date. */
   state?: string | null;
   paidDate?: Date | null;
+  paidOnIssue?: boolean | null;
   creditNoteForId?: number | null;
 };
 
@@ -160,7 +161,7 @@ export function defaultInvoiceBody(hasCustomText: boolean, hasTopic = false): st
   return `{salutation}\n\nanbei erhalten Sie die Rechnung Nr. {documentNumber}${topicPhrase(hasTopic)} vom {date} über {totalAmount}.\n\n${customTextParagraph(hasCustomText)}Zahlbar bis: {dueDate}\n\nMit freundlichen Grüssen\n{companyName}`;
 }
 
-/** Default text for an invoice paid in full before it is sent (e.g. cash): no due date, thanks for the payment. */
+/** Default text for an invoice paid in full when it was issued (e.g. cash): no due date, thanks for the payment. */
 export function defaultPaidInvoiceBody(hasCustomText: boolean, hasTopic = false): string {
   return `{salutation}
 
@@ -192,7 +193,7 @@ type InvoiceTemplateSettings = {
  * Unfilled subject/body for an invoice mail: the templates from the settings
  * (an empty one counts as unset), else the defaults. Credit notes always use
  * their own wording, because the invoice templates talk about a due date.
- * A paid invoice (`isPaid`) falls back to `defaultPaidInvoiceBody`; a custom
+ * An invoice paid on issue (`isPaid`) falls back to `defaultPaidInvoiceBody`; a custom
  * body template from the settings is kept as it is.
  */
 export function invoiceMailTemplate(

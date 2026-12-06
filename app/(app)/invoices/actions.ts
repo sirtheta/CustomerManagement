@@ -261,7 +261,19 @@ export async function updateInvoiceStatus(
       });
     }
     try {
-      await recordRemainingPayment({ invoiceId: id, date: swissToday(), source: "manual", actor: session });
+      await recordRemainingPayment({
+        invoiceId: id,
+        date: swissToday(),
+        source: "manual",
+        actor: session,
+        // Paid when it left Draft (e.g. cash): flagged with the payment, so its PDF has no QR slip.
+        onCreated:
+          current.state === "Draft"
+            ? async (tx) => {
+                await tx.invoice.update({ where: { id }, data: { paidOnIssue: true } });
+              }
+            : undefined,
+      });
     } catch (err) {
       if (err instanceof PaymentError) return { error: err.message };
       throw err;

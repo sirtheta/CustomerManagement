@@ -43,7 +43,7 @@ export type RenderDoc = {
   referenceLine?: string; // e.g. "Zu Rechnung R-…" (credit notes)
   dueLabel: string; // "Fälligkeit:" | "Gültig bis:"
   closingNoteLabel: string; // "Zahlbar bis:" | "Gültig bis:"
-  /** Invoice paid in full: replaces the "Zahlbar bis" line by a thank-you with this date (no QR slip then). */
+  /** Invoice paid on issue (`paidInFullDate`): replaces the "Zahlbar bis" line by a thank-you with this date (no QR slip then). */
   paidOn?: Date | string | null;
   /** Subject line ("Thema"), printed bold under the document details. */
   topic?: string | null;

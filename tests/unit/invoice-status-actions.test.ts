@@ -266,6 +266,26 @@ describe("updateInvoiceStatus", () => {
     expect(assignDocumentNumber).not.toHaveBeenCalled();
   });
 
+  it("marks a Draft paid by hand as paid on issue, inside the payment transaction", async () => {
+    mockInvoice("Draft", "I-25060009");
+
+    await updateInvoiceStatus(1, "Paid");
+
+    const { onCreated } = vi.mocked(recordRemainingPayment).mock.calls[0][0];
+    expect(onCreated).toBeTypeOf("function");
+    const tx = { invoice: { update: vi.fn() } };
+    await onCreated!(tx as never, 7);
+    expect(tx.invoice.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { paidOnIssue: true } });
+  });
+
+  it("does not mark a sent invoice paid later as paid on issue", async () => {
+    mockInvoice("Sent", "I-25060001");
+
+    await updateInvoiceStatus(1, "Paid");
+
+    expect(vi.mocked(recordRemainingPayment).mock.calls[0][0].onCreated).toBeUndefined();
+  });
+
   it("does not assign a number when a numbered invoice changes state", async () => {
     mockInvoice("Sent", "R-26090001");
     await updateInvoiceStatus(10, "Paid");
