@@ -4,6 +4,7 @@ import { generateInvoicePdf } from "@/lib/pdf/invoice-pdf";
 import { readCache, writeCache } from "@/lib/pdf/pdf-cache";
 import { themeRevision } from "@/lib/pdf/theme";
 import { senderProfileCacheSuffix } from "@/lib/sender-profile";
+import { paidInFullDate } from "@/lib/paid-invoice";
 import { NextRequest } from "next/server";
 
 export async function GET(
@@ -42,7 +43,10 @@ export async function GET(
   const filename = invoice.documentNumber
     ? `${prefix}-${invoice.documentNumber}.pdf`
     : `entwurf-${invoice.id}.pdf`;
-  const cacheKey = `inv-${invoiceId}-v${invoice.version}-n${invoice.documentNumber ?? "draft"}-t${themeRevision(settings.pdfTheme)}${senderProfileCacheSuffix(invoice.senderProfile)}`;
+  // A payment does not bump the version, but a fully paid invoice drops its QR slip.
+  const paidOn = paidInFullDate(invoice);
+  const paidSuffix = paidOn ? `-p${paidOn.toISOString().slice(0, 10)}` : "";
+  const cacheKey = `inv-${invoiceId}-v${invoice.version}-n${invoice.documentNumber ?? "draft"}-t${themeRevision(settings.pdfTheme)}${senderProfileCacheSuffix(invoice.senderProfile)}${paidSuffix}`;
   const cached = await readCache(cacheKey);
 
   const headers = {

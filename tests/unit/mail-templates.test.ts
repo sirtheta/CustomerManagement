@@ -110,6 +110,28 @@ describe("invoiceMail", () => {
     );
   });
 
+  it("thanks for the payment instead of naming a due date when the invoice is paid", () => {
+    const paidDate = new Date("2026-09-05T00:00:00Z");
+    const mail = invoiceMail(makeInvoice({ state: "Paid", paidDate }), null, "Test AG");
+    expect(mail.body).toContain(`Den Betrag haben wir am ${formatDate(paidDate)} dankend erhalten.`);
+    expect(mail.body).not.toContain("Zahlbar bis");
+  });
+
+  it("keeps the due date for a partially paid invoice", () => {
+    const mail = invoiceMail(makeInvoice({ state: "PartiallyPaid", paidDate: null }), null, "Test AG");
+    expect(mail.body).toContain("Zahlbar bis");
+    expect(mail.body).not.toContain("dankend erhalten");
+  });
+
+  it("keeps a custom template for a paid invoice", () => {
+    const mail = invoiceMail(
+      makeInvoice({ state: "Paid", paidDate: new Date("2026-09-05T00:00:00Z") }),
+      { emailSubjectTemplate: "R {documentNumber}", emailBodyTemplate: "Zahlbar bis {dueDate}" },
+      "Test AG"
+    );
+    expect(mail.body).toBe(`Zahlbar bis ${formatDate(new Date("2026-10-01T00:00:00Z"))}`);
+  });
+
   it("fills a custom template including {customerName}", () => {
     const mail = invoiceMail(
       makeInvoice(),
