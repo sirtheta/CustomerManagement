@@ -43,6 +43,8 @@ export type RenderDoc = {
   referenceLine?: string; // e.g. "Zu Rechnung R-…" (credit notes)
   dueLabel: string; // "Fälligkeit:" | "Gültig bis:"
   closingNoteLabel: string; // "Zahlbar bis:" | "Gültig bis:"
+  /** Invoice paid in full: replaces the "Zahlbar bis" line by a thank-you with this date (no QR slip then). */
+  paidOn?: Date | string | null;
   /** Subject line ("Thema"), printed bold under the document details. */
   topic?: string | null;
   customUserText: string | null;
@@ -507,7 +509,10 @@ export async function generateDocumentPdf(
     }
 
     pdf.font(FONT).fontSize(BASE).fillColor(TEXT_COLOR);
-    if (doc.dueDate !== null) {
+    if (doc.paidOn) {
+      pdf.text(`Betrag am ${fmtDate(doc.paidOn, locale)} dankend erhalten.`, MARGIN, y);
+      y += LINE_HEIGHT + 20;
+    } else if (doc.dueDate !== null) {
       pdf.text(`${doc.closingNoteLabel} ${fmtDate(doc.dueDate, locale)}`, MARGIN, y);
       y += LINE_HEIGHT + 20;
     }

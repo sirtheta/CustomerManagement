@@ -11,6 +11,7 @@ import type {
   SenderProfile,
 } from "@prisma/client";
 import { applySenderProfile } from "@/lib/sender-profile";
+import { paidInFullDate } from "@/lib/paid-invoice";
 
 export type InvoiceWithDetails = Invoice & {
   customer: Customer;
@@ -44,7 +45,8 @@ export async function generateInvoicePdf(
 
   const draft = !invoice.documentNumber;
   const isCreditNote = invoice.creditNoteForId != null;
-  const qr = draft || isCreditNote
+  const paidOn = draft ? null : paidInFullDate(invoice);
+  const qr = draft || isCreditNote || paidOn
     ? null
     : buildQrBillData({
         invoice: { documentNumber: invoice.documentNumber, totalAmount: total },
@@ -65,6 +67,7 @@ export async function generateInvoicePdf(
         : undefined,
     dueLabel: "Fälligkeit:",
     closingNoteLabel: "Zahlbar bis:",
+    paidOn,
     topic: invoice.topic,
     customUserText: invoice.customUserText,
     discountPercent,
