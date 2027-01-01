@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.13.0](https://github.com/sirtheta/CustomerManagement/compare/customer-management-v1.12.0...customer-management-v1.13.0) (2027-01-01)
+
+
+### Features
+
+* **units:** add kilowatt hour and show unit prices in full ([#261](https://github.com/sirtheta/CustomerManagement/issues/261)) ([e034ae0](https://github.com/sirtheta/CustomerManagement/commit/e034ae0f86d49e4f438497f3484d09cc7afa5d11))
+
+
+### Bug Fixes
+
+* **deps:** update nodemailer to 11 and refresh dependencies ([#264](https://github.com/sirtheta/CustomerManagement/issues/264)) ([39442f8](https://github.com/sirtheta/CustomerManagement/commit/39442f81ddf89a34b8d9c303cf6076942f72149c))
+
 ## [1.12.0](https://github.com/sirtheta/CustomerManagement/compare/customer-management-v1.11.1...customer-management-v1.12.0) (2026-12-06)
 
 
