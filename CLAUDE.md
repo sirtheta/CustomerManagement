@@ -46,6 +46,18 @@ npm run db:seed             # faker data, dev only
 - 5-Rappen rounding (`lib/calculations.ts`, `lib/total-options.ts`): opt-in `ApplicationSettings.roundTotalTo5Rappen`. Only the document total after discount is rounded and stored as `totalAmount` (QR, payments, credits, OP need nothing else). Read via `loadTotalOptions()` → `parseDocumentItems(formData, options)`. `generateInvoicePdf` prints stored `totalAmount`, never recomputes. Reminder fee/interest not rounded. Existing docs not recalculated
 - `formatCurrency` → `-CHF 1'000.00`; UI dates via `formatDate` (`dd.MM.yyyy`), never `toLocaleDateString`. Calendar days stored as UTC midnight; "today" = `swissToday` (`lib/date.ts`)
 
+### VAT (`lib/vat.ts`, opt-in `ApplicationSettings.vatEnabled` + `CompanyInformation.vatNumber`)
+- Effective method only. With VAT off nothing changes: no fields, columns or texts in UI, PDF, CSV or mail. Switch/number rules in `lib/vat-settings.ts` (`setSetting` and `saveSettings`)
+- `totalAmount` stays **gross** (QR, payments, open items, bank matching need nothing else); item prices are net. Amounts in Rappen, tax rounded per code, 5-Rappen rounding only on the gross total
+- Codes `Normal|Reduced|Lodging|ZeroRated|Exempt`; group by code, never by rate. **New rates go only into `RATES` in `lib/vat.ts`** with validity (Lodging ends 31.12.2027; a missing rate throws `VatRateMissingError`, never falls back)
+- Rate by `serviceTo`, else the document date (`vatDateOf`). The client sends only the code; the server sets rate, tax and total (`applyVat`, `resolveFormVat`)
+- Stored values win: `vatNumber`, `DocumentVatLine`s, item `vatCode`/`vatPercent`. Display, PDF, export and reports never recalculate. A document has VAT iff `vatNumber` is set. **Loaders for PDFs/mails must include `vatLines: true`** (required in `InvoiceWithDetails`/`QuoteWithDetails`)
+- Credit notes follow the original's number, codes and rates, never the settings. Quote→invoice recalculates when `isVatCurrent` is false (`?flash=vat-recalculated`, audited)
+- `vatDraftBlocker` before every `assignDocumentNumber`: drafts with outdated VAT get no number until saved again
+- Reminder fee contains the tax of the invoice (`feeVatPercent`), interest none; fees are not booked, so their VAT is in no report
+- Expenses (`lib/expense-vat.ts`): `amount` gross; `vatAmount` `null` = not recorded, `0` = deliberately none. Bank import never guesses
+- Reports are net and take payment tax only from `loadPaymentVat` (`lib/vat-reporting.ts`; splits partial payments, sent credit notes up to the payment day). VAT columns/labels appear when VAT is on **or** the year/export contains VAT
+
 ### Payments (`lib/payments.ts`)
 - `Payment` is the source of truth. All payments (manual, CAMT, Budget API) go through `recordPayment`/`recordRemainingPayment`/`deletePayment`, which recompute `Invoice.state` and `paidDate`. `recordPayment` takes optional `onCreated(tx, paymentId)` hook inside the transaction
 - Income (GuV, analytics, export) by `Payment.date`; category split via `allocatePayment`. Open items: `accounting/receivables`, `lib/receivables.ts`
