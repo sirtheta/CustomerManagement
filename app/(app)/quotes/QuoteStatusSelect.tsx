@@ -1,6 +1,7 @@
 "use client";
 
 import { useOptimistic, useTransition } from "react";
+import { toast } from "sonner";
 import {
   Select,
   SelectContent,
@@ -29,7 +30,8 @@ export default function QuoteStatusSelect({ quoteId, currentState }: Props) {
     if (!value) return;
     startTransition(async () => {
       setShownState(value as QuoteState);
-      await updateQuoteStatus(quoteId, value as QuoteState);
+      const result = await updateQuoteStatus(quoteId, value as QuoteState);
+      if (result?.error) toast.error(result.error);
     });
   }
 

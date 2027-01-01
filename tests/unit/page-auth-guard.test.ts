@@ -60,5 +60,6 @@ describe("pages under app/(app) require a session themselves", () => {
     const mod = (await import(/* @vite-ignore */ `@/app/(app)/${file}`)) as { default: (p: typeof props) => Promise<unknown> };
     await expect(mod.default(props)).rejects.toThrow(`NEXT_REDIRECT:${SESSION_EXPIRED_PATH}`);
     expect(touched.prisma).toEqual([]);
-  });
+    // The first page loads the whole module graph, which takes a while when all test files run at once.
+  }, 30_000);
 });

@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { vatContextOf } from "@/lib/vat-document";
 import { firstProfileLabel } from "@/lib/sender-profile";
 import { loadUnitOrder } from "@/lib/unit-usage";
 import { selectableCustomersWhere } from "@/lib/customer-archive";
@@ -52,6 +53,7 @@ export default async function EditQuotePage({ params, searchParams }: Props) {
       quantity: item.quantity.toNumber(),
       discountPercent: item.discountPercent.toNumber(),
       totalAmount: item.totalAmount.toNumber(),
+      vatPercent: item.vatPercent?.toNumber() ?? null,
     })),
   };
 
@@ -65,6 +67,7 @@ export default async function EditQuotePage({ params, searchParams }: Props) {
         categories={categories}
       unitOrder={unitOrder}
       roundTo5Rappen={settings?.roundTotalTo5Rappen ?? false}
+      vatEnabled={vatContextOf(settings) !== null}
       firstSenderLabel={firstProfileLabel(settings?.companyInfo.companyName)}
       senderProfiles={senderProfiles}
     />

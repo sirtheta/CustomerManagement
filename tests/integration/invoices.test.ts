@@ -170,6 +170,9 @@ describe("InvoiceRepository", () => {
         invoice.id,
         {
           kind: "invoice",
+          vat: null,
+          serviceFrom: null,
+          serviceTo: null,
           customerId: customer.customerId,
           topic: null,
           customUserText: null,

@@ -14,8 +14,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
+import { formatCurrency, formatDate, formatServicePeriod, formatTime } from "@/lib/utils";
 import ItemsView from "@/components/items-view";
+import { VatSummary } from "@/components/vat-summary";
+import { storedDocumentVat } from "@/lib/vat";
 import InvoiceStatusSelect from "../InvoiceStatusSelect";
 import DeleteInvoiceButton from "../DeleteInvoiceButton";
 import SendInvoiceButton from "../SendInvoiceButton";
@@ -63,6 +65,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
         customer: true,
         senderProfile: { select: { name: true, companyName: true } },
         items: true,
+        vatLines: true,
         sentLogs: { orderBy: { sentAt: "desc" } },
         sentDocuments: { orderBy: { createdAt: "desc" } },
         payments: { orderBy: [{ date: "asc" }, { id: "asc" }] },
@@ -250,6 +253,12 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
                 {formatCurrency(invoice.totalAmount.toNumber())}
               </span>
             </div>
+            {invoice.serviceTo && (
+              <div>
+                <span className="text-muted-foreground">Leistung:</span>{" "}
+                {formatServicePeriod(invoice.serviceFrom, invoice.serviceTo)}
+              </div>
+            )}
             {invoice.senderProfile && (
               <div>
                 <span className="text-muted-foreground">Absender:</span> {invoice.senderProfile.name}
@@ -280,6 +289,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
               unitPrice: item.unitPrice.toNumber(),
               totalAmount: item.totalAmount.toNumber(),
               discountPercent: item.discountPercent.toNumber(),
+              vatCode: item.vatCode,
+              vatPercent: item.vatPercent?.toNumber() ?? null,
             }))}
           />
           <div className="flex justify-end mt-3">
@@ -287,7 +298,11 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
               {invoice.discountPercent.toNumber() > 0 && (
                 <p className="text-muted-foreground">Gesamtrabatt: {invoice.discountPercent.toNumber()}%</p>
               )}
-              <p className="font-semibold">Total: {formatCurrency(invoice.totalAmount.toNumber())}</p>
+              {invoice.vatNumber ? (
+                <VatSummary vat={storedDocumentVat(invoice.vatLines, invoice.totalAmount)} />
+              ) : (
+                <p className="font-semibold">Total: {formatCurrency(invoice.totalAmount.toNumber())}</p>
+              )}
             </div>
           </div>
         </CardContent>

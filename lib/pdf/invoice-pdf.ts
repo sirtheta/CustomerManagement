@@ -8,14 +8,18 @@ import type {
   Customer,
   CompanyInformation,
   ApplicationSettings,
+  DocumentVatLine,
   SenderProfile,
 } from "@prisma/client";
+import { storedVatLines } from "@/lib/vat";
 import { applySenderProfile } from "@/lib/sender-profile";
 import { paidInFullDate } from "@/lib/paid-invoice";
 
 export type InvoiceWithDetails = Invoice & {
   customer: Customer;
   items: Item[];
+  /** Stored VAT lines; required, so the compiler finds a loader that forgets them. */
+  vatLines: DocumentVatLine[];
   creditNoteFor?: { documentNumber: string | null } | null;
   /** Selected sender profile; `null`/missing = the company data. Callers must include it. */
   senderProfile?: SenderProfile | null;
@@ -24,8 +28,20 @@ export type InvoiceWithDetails = Invoice & {
 export type QuoteWithDetails = Quote & {
   customer: Customer;
   items: Item[];
+  /** Stored VAT lines; required, so the compiler finds a loader that forgets them. */
+  vatLines: DocumentVatLine[];
   senderProfile?: SenderProfile | null;
 };
+
+function documentVat(doc: Pick<Invoice, "vatNumber" | "serviceFrom" | "serviceTo"> & { vatLines: DocumentVatLine[] }) {
+  if (!doc.vatNumber) return undefined;
+  return {
+    number: doc.vatNumber,
+    lines: storedVatLines(doc.vatLines),
+    serviceFrom: doc.serviceFrom,
+    serviceTo: doc.serviceTo,
+  };
+}
 
 type Settings = ApplicationSettings & {
   companyInfo: CompanyInformation;
@@ -74,6 +90,7 @@ export async function generateInvoicePdf(
     totalAmount: total,
     customer: invoice.customer,
     items: invoice.items,
+    vat: documentVat(invoice),
     qr,
     draft,
     draftNote:
@@ -109,6 +126,7 @@ export async function generateQuotePdf(
     totalAmount: Number(quote.totalAmount),
     customer: quote.customer,
     items: quote.items,
+    vat: documentVat(quote),
     qr: null, // quotes carry no Swiss QR payment slip
     draft: !quote.documentNumber,
   };

@@ -9,6 +9,8 @@ import {
   type CompanyInfoForPdf,
   type RenderDoc,
 } from "@/lib/pdf/document-pdf";
+import { applyVat, vatRatesOn } from "@/lib/vat";
+import { vatContextOf } from "@/lib/vat-document";
 import { NextRequest } from "next/server";
 
 // Constant sample data so the live preview renders without touching real documents.
@@ -67,10 +69,22 @@ export async function POST(req: NextRequest) {
   const now = new Date();
   const due = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
+  const vatContext = vatContextOf(settings);
+  const sample = vatContext
+    ? applyVat({
+        items: SAMPLE_ITEMS.map((i) => ({ ...i, vatCode: "Normal" as const })),
+        discountPercent: 0,
+        vatNumber: vatContext.vatNumber,
+        rates: vatRatesOn(now),
+        options: { roundTo5Rappen: settings?.roundTotalTo5Rappen },
+      })
+    : null;
+  const total = sample?.totalAmount ?? SAMPLE_TOTAL;
+
   const qr =
     type === "invoice"
       ? buildQrBillData({
-          invoice: { documentNumber: "I-PREVIEW", totalAmount: SAMPLE_TOTAL },
+          invoice: { documentNumber: "I-PREVIEW", totalAmount: total },
           company: { ...company, useHolderNameOnQR: settings?.useHolderNameOnQR ?? false },
           customer: SAMPLE_CUSTOMER,
         })
@@ -88,9 +102,10 @@ export async function POST(req: NextRequest) {
     topic: "Neuer Webauftritt",
     customUserText: "Vielen Dank für Ihren Auftrag.",
     closingText: type === "quote" ? resolveTheme(body.theme).quoteClosingText : null,
-    totalAmount: SAMPLE_TOTAL,
+    totalAmount: total,
     customer: SAMPLE_CUSTOMER,
-    items: SAMPLE_ITEMS.map((i) => ({ ...i })),
+    items: sample?.items ?? SAMPLE_ITEMS.map((i) => ({ ...i })),
+    vat: sample ? { number: sample.vat.vatNumber, lines: sample.vat.lines, serviceFrom: null, serviceTo: null } : undefined,
     qr,
     draft: false,
   };

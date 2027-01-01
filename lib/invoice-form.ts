@@ -4,11 +4,12 @@ type Decimalish = { toNumber(): number };
 type InvoiceWithItems = Omit<Invoice, "totalAmount" | "discountPercent"> & {
   totalAmount: Decimalish;
   discountPercent: Decimalish;
-  items: (Omit<Item, "unitPrice" | "quantity" | "discountPercent" | "totalAmount"> & {
+  items: (Omit<Item, "unitPrice" | "quantity" | "discountPercent" | "totalAmount" | "vatPercent"> & {
     unitPrice: Decimalish;
     quantity: Decimalish;
     discountPercent: Decimalish;
     totalAmount: Decimalish;
+    vatPercent: Decimalish | null;
   })[];
 };
 
@@ -30,6 +31,8 @@ export function serializeInvoiceForForm(invoice: InvoiceWithItems) {
       quantity: flip(item.quantity.toNumber()),
       discountPercent: item.discountPercent.toNumber(),
       totalAmount: flip(item.totalAmount.toNumber()),
+      // A Decimal cannot be passed to a client component.
+      vatPercent: item.vatPercent?.toNumber() ?? null,
     })),
   };
 }

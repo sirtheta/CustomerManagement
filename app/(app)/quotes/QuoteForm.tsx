@@ -16,9 +16,11 @@ import type { Category, Customer, Quote, Item, Service, Unit } from "@prisma/cli
 import { documentLabel } from "@/lib/document-display";
 import { SenderProfileSelect, type SenderProfileOption } from "@/components/sender-profile-select";
 import { afterEditHref } from "@/lib/return-to";
+import { ServicePeriodFields } from "@/components/service-period-fields";
+import { vatRatesOn } from "@/lib/vat";
 
-type SerializedItem = Omit<Item, "unitPrice" | "quantity" | "discountPercent" | "totalAmount"> & {
-  unitPrice: number; quantity: number; discountPercent: number; totalAmount: number;
+type SerializedItem = Omit<Item, "unitPrice" | "quantity" | "discountPercent" | "totalAmount" | "vatPercent"> & {
+  unitPrice: number; quantity: number; discountPercent: number; totalAmount: number; vatPercent: number | null;
 };
 type SerializedQuote = Omit<Quote, "totalAmount" | "discountPercent"> & {
   totalAmount: number; discountPercent: number; items: SerializedItem[];
@@ -39,7 +41,11 @@ type Props = {
   defaultClosingText?: string;
   senderProfiles?: SenderProfileOption[];
   firstSenderLabel?: string;
+  /** The company charges VAT. */
+  vatEnabled?: boolean;
 };
+
+const toDay = (date: Date | null | undefined) => (date ? new Date(date).toISOString().split("T")[0] : "");
 
 function toItemData(item: SerializedItem): ItemData {
   return {
@@ -52,6 +58,7 @@ function toItemData(item: SerializedItem): ItemData {
     totalAmount: item.totalAmount,
     customText: item.customText ?? "",
     categoryId: item.categoryId,
+    vatCode: item.vatCode,
   };
 }
 
@@ -68,6 +75,7 @@ export default function QuoteForm({
   defaultClosingText,
   senderProfiles = [],
   firstSenderLabel = "Standard (Firmendaten)",
+  vatEnabled = false,
 }: Props) {
   const action = quote ? updateQuote.bind(null, quote.id) : createQuote;
 
@@ -96,7 +104,12 @@ export default function QuoteForm({
   const [discountInput, setDiscountInput] = useState(quote?.discountPercent?.toString() ?? "0");
   const discountPercent = Number(discountInput.replace(",", ".")) || 0;
 
+  const [quoteDate, setQuoteDate] = useState(defaultDate);
+  const [serviceFrom, setServiceFrom] = useState(toDay(quote?.serviceFrom));
+  const [serviceTo, setServiceTo] = useState(toDay(quote?.serviceTo));
+
   function handleDateChange(value: string) {
+    setQuoteDate(value);
     setValidUntil(addDays(value, defaultQuoteValidityDays));
   }
 
@@ -166,6 +179,10 @@ export default function QuoteForm({
               </div>
             </div>
 
+            {vatEnabled && (
+              <ServicePeriodFields from={serviceFrom} to={serviceTo} onFromChange={setServiceFrom} onToChange={setServiceTo} />
+            )}
+
             <SenderProfileSelect profiles={senderProfiles} firstLabel={firstSenderLabel} value={quote?.senderProfileId ?? null} />
 
             <div className="space-y-1.5">
@@ -222,6 +239,8 @@ export default function QuoteForm({
               unitOrder={unitOrder}
               documentDiscountPercent={discountPercent}
               roundTo5Rappen={roundTo5Rappen}
+              // The end of the service decides the rate (only a start = that single day), else the quote date.
+              vat={vatEnabled ? { rates: vatRatesOn(serviceTo || serviceFrom || quoteDate) } : undefined}
             />
           </CardContent>
         </Card>

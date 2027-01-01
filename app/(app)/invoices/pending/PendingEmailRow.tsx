@@ -14,6 +14,8 @@ import { SendIcon, Trash2Icon, TriangleAlertIcon, PencilIcon, FileTextIcon } fro
 import { documentLabel } from "@/lib/document-display";
 import ItemsView, { type ItemViewData } from "@/components/items-view";
 import { formatCurrency } from "@/lib/utils";
+import { VatSummary } from "@/components/vat-summary";
+import type { DocumentVat } from "@/lib/vat";
 
 type Props = {
   id: number;
@@ -25,6 +27,8 @@ type Props = {
   totalAmount: number;
   discountPercent: number;
   items: ItemViewData[];
+  /** Stored VAT of the draft; null = without VAT. */
+  vat: DocumentVat | null;
   to: string;
   subject: string;
   body: string;
@@ -89,7 +93,11 @@ export default function PendingEmailRow(props: Props) {
                 {props.discountPercent > 0 && (
                   <p className="text-muted-foreground">Gesamtrabatt: {props.discountPercent}%</p>
                 )}
-                <p className="font-semibold">Total: {formatCurrency(props.totalAmount)}</p>
+                {props.vat ? (
+                  <VatSummary vat={props.vat} />
+                ) : (
+                  <p className="font-semibold">Total: {formatCurrency(props.totalAmount)}</p>
+                )}
               </div>
             </div>
           </div>

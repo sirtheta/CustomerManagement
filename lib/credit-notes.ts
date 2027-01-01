@@ -1,6 +1,7 @@
 import defaultPrisma from "@/lib/prisma";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { ItemData } from "@/components/items-editor-schema";
+import type { StoredVat } from "@/lib/vat";
 import { sumCreditedRappen } from "@/lib/payments";
 import { calculateInvoiceTotal, toRappen, type TotalOptions } from "@/lib/calculations";
 
@@ -13,10 +14,12 @@ export class CreditNoteError extends Error {}
 
 /**
  * The form shows credit notes with positive amounts; the database stores them
- * negative (quantity, item totals and document total). Unit price and
- * discounts stay as they are.
+ * negative (quantity, item totals, VAT lines and document total). Unit price,
+ * discounts and rates stay as they are.
  */
-export function negateDocumentInput<T extends { items: ItemData[]; totalAmount: number }>(input: T): T {
+export function negateDocumentInput<T extends { items: ItemData[]; totalAmount: number; vat?: StoredVat }>(
+  input: T
+): T {
   const neg = (n: number) => (n === 0 ? 0 : -n);
   return {
     ...input,
@@ -26,6 +29,18 @@ export function negateDocumentInput<T extends { items: ItemData[]; totalAmount: 
       quantity: neg(item.quantity),
       totalAmount: neg(item.totalAmount),
     })),
+    ...(input.vat
+      ? {
+          vat: {
+            ...input.vat,
+            lines: input.vat.lines.map((line) => ({
+              ...line,
+              netRappen: neg(line.netRappen),
+              vatRappen: neg(line.vatRappen),
+            })),
+          },
+        }
+      : {}),
   };
 }
 
@@ -41,7 +56,7 @@ export async function createCreditNoteDraft(
   return prisma.$transaction(async (tx) => {
     const original = await tx.invoice.findUnique({
       where: { id: originalId },
-      include: { items: { orderBy: { id: "asc" } } },
+      include: { items: { orderBy: { id: "asc" } }, vatLines: true },
     });
     if (!original) throw new CreditNoteError("Rechnung nicht gefunden.");
     if (original.creditNoteForId != null) {
@@ -68,6 +83,17 @@ export async function createCreditNoteDraft(
         senderProfileId: original.senderProfileId,
         state: "Draft",
         creditNoteForId: original.id,
+        vatNumber: original.vatNumber,
+        serviceFrom: original.serviceFrom,
+        serviceTo: original.serviceTo,
+        vatLines: {
+          create: original.vatLines.map((line) => ({
+            vatCode: line.vatCode,
+            vatPercent: line.vatPercent,
+            netAmount: line.netAmount.negated(),
+            vatAmount: line.vatAmount.negated(),
+          })),
+        },
       },
     });
     if (original.items.length > 0) {
@@ -83,6 +109,8 @@ export async function createCreditNoteDraft(
           totalAmount: item.totalAmount.negated(),
           customText: item.customText,
           categoryId: item.categoryId,
+          vatCode: item.vatCode,
+          vatPercent: item.vatPercent,
         })),
       });
     }
@@ -109,6 +137,11 @@ async function sentCreditsExcludingSelf(db: Db, originalId: number, selfId: numb
  * amount. Without rounding on either side nothing is adjusted, and 5 Rappen or
  * more apart is a deliberate partial credit.
  *
+ * With VAT the tax is rounded per document, so partial credits that cover every
+ * item can miss the original by a few Rappen even without 5-Rappen rounding
+ * (3 x 10.05 plus 8.1 %: 32.59 against 3 x 10.86). They are always aligned; the
+ * difference shows up as rounding, the VAT lines stay as calculated.
+ *
  * Takes and returns the negative total in francs; the item totals stay as they are.
  */
 export async function alignCreditToOriginal(
@@ -124,6 +157,7 @@ export async function alignCreditToOriginal(
     select: {
       totalAmount: true,
       discountPercent: true,
+      vatNumber: true,
       items: { select: { quantity: true, unitPrice: true, discountPercent: true } },
     },
   });
@@ -131,6 +165,7 @@ export async function alignCreditToOriginal(
   const openRappen = originalRappen - (await sentCreditsExcludingSelf(db, creditNote.creditNoteForId, creditNote.id));
   const gap = openRappen - ownRappen;
   if (openRappen <= 0 || gap === 0 || Math.abs(gap) > 4) return creditNote.totalAmount;
+  if (original.vatNumber) return -openRappen / 100;
 
   const plainRappen = toRappen(
     calculateInvoiceTotal(

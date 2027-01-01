@@ -116,7 +116,7 @@ describe("quote actions", () => {
     it("hands the 5-Rappen rounding setting to the item parser", async () => {
       vi.mocked(auth).mockResolvedValue(editorSession);
       vi.mocked(prisma.applicationSettings.findFirst).mockResolvedValue({ roundTotalTo5Rappen: true } as never);
-      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 0, discountPercent: 0 });
+      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 0, discountPercent: 0, vat: null });
       vi.mocked(prisma.$transaction).mockRejectedValue(new Error("DB error"));
       await createQuote({}, form(BASE_FORM));
       expect(parseDocumentItems).toHaveBeenCalledWith(expect.any(FormData), { roundTo5Rappen: true });
@@ -124,7 +124,7 @@ describe("quote actions", () => {
 
     it("returns error when transaction fails", async () => {
       vi.mocked(auth).mockResolvedValue(editorSession);
-      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 0, discountPercent: 0 });
+      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 0, discountPercent: 0, vat: null });
       vi.mocked(prisma.$transaction).mockRejectedValue(new Error("DB error"));
       const result = await createQuote({}, form(BASE_FORM));
       expect(result.error).toBe("Offerte konnte nicht erstellt werden.");
@@ -132,7 +132,7 @@ describe("quote actions", () => {
 
     it("creates quote, writes audit log, and redirects", async () => {
       vi.mocked(auth).mockResolvedValue(editorSession);
-      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 350, discountPercent: 0 });
+      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 350, discountPercent: 0, vat: null });
       vi.mocked(prisma.quote.create).mockResolvedValue({
         id: 5,
         documentNumber: "Q-2026-001",
@@ -168,7 +168,7 @@ describe("quote actions", () => {
           categoryId: null,
         },
       ];
-      vi.mocked(parseDocumentItems).mockReturnValue({ items: items as never, totalAmount: 300, discountPercent: 0 });
+      vi.mocked(parseDocumentItems).mockReturnValue({ items: items as never, totalAmount: 300, discountPercent: 0, vat: null });
       vi.mocked(prisma.quote.create).mockResolvedValue({
         id: 6,
         documentNumber: "Q-2026-002",
@@ -204,7 +204,7 @@ describe("quote actions", () => {
     it("keeps working for the quote's own customer even if archived later", async () => {
       vi.mocked(auth).mockResolvedValue(editorSession);
       vi.mocked(prisma.customer.findUnique).mockResolvedValue({ archivedAt: new Date() } as never);
-      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 200, discountPercent: 0 });
+      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 200, discountPercent: 0, vat: null });
       vi.mocked(prisma.$transaction).mockImplementation((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma));
       vi.mocked(redirect).mockImplementation(() => {
         throw new Error("REDIRECT:/quotes/1");
@@ -247,7 +247,7 @@ describe("quote actions", () => {
 
     it("updates quote, deletes old items, creates new items, logs audit, and redirects", async () => {
       vi.mocked(auth).mockResolvedValue(editorSession);
-      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 200, discountPercent: 0 });
+      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 200, discountPercent: 0, vat: null });
       vi.mocked(prisma.item.deleteMany).mockResolvedValue({ count: 2 } as never);
       vi.mocked(prisma.quote.update).mockResolvedValue({} as never);
       vi.mocked(prisma.$transaction).mockImplementation((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma));
@@ -266,7 +266,7 @@ describe("quote actions", () => {
 
     it("includes ?from= in redirect when from starts with 'customers/'", async () => {
       vi.mocked(auth).mockResolvedValue(editorSession);
-      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 0, discountPercent: 0 });
+      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 0, discountPercent: 0, vat: null });
       vi.mocked(prisma.$transaction).mockImplementation((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma));
       vi.mocked(redirect).mockImplementation(() => {
         throw new Error("REDIRECT");
@@ -280,7 +280,7 @@ describe("quote actions", () => {
 
     it("omits ?from= for an unknown origin", async () => {
       vi.mocked(auth).mockResolvedValue(editorSession);
-      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 0, discountPercent: 0 });
+      vi.mocked(parseDocumentItems).mockReturnValue({ items: [], totalAmount: 0, discountPercent: 0, vat: null });
       vi.mocked(prisma.$transaction).mockImplementation((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma));
       vi.mocked(redirect).mockImplementation(() => {
         throw new Error("REDIRECT");

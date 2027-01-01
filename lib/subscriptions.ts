@@ -1,7 +1,9 @@
 import type { PrismaClient } from "@prisma/client";
 import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import { calculateInvoiceTotal, calculateItemTotal } from "@/lib/calculations";
-import { advancePast, skippedPeriods, type SubscriptionIntervalName } from "@/lib/subscription-dates";
+import { advancePast, skippedPeriods, subscriptionPeriod, type SubscriptionIntervalName } from "@/lib/subscription-dates";
+import { applyVat, vatLineColumns, vatRatesOn, VatRateMissingError, type VatCode } from "@/lib/vat";
+import { vatContextOf } from "@/lib/vat-document";
 import { logAuditEntry } from "@/lib/audit";
 import { fillPlaceholders, invoiceMailTemplate, invoicePlaceholders } from "@/lib/mail-templates";
 import { resolveTopic, subscriptionPeriodLabel } from "@/lib/document-topic";
@@ -84,6 +86,28 @@ async function reportSkippedPeriods(
   }
 }
 
+/** No invoice without a known rate; the date stays, so the next daily run tries again. */
+async function reportMissingVatRate(
+  prisma: PrismaClient,
+  settings: (JobSettings & { companyInfo: unknown }) | null,
+  info: { subscriptionId: number; customerName: string; error: string }
+): Promise<void> {
+  const { subscriptionId, customerName, error } = info;
+  log.error({ subscriptionId, error }, "No VAT rate for the billed period, no invoice created");
+  if (!settings) return;
+  try {
+    const { notifyAdmins } = await import("@/lib/notifications");
+    await notifyAdmins(
+      settings as Parameters<typeof notifyAdmins>[0],
+      "Abo-Rechnung nicht erstellt: MWST-Satz fehlt",
+      `Für das Abo von ${customerName} wurde keine Rechnung erstellt: ${error} Massgebend ist das Ende der verrechneten Periode. Bitte die Vorlage prüfen oder die App aktualisieren. Der nächste Versuch folgt am nächsten Tag.`,
+      "/subscriptions"
+    );
+  } catch (err) {
+    log.error({ err, subscriptionId }, "Notifying the admins about the missing VAT rate failed");
+  }
+}
+
 export async function checkSubscriptions(prisma: PrismaClient): Promise<void> {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -102,6 +126,7 @@ export async function checkSubscriptions(prisma: PrismaClient): Promise<void> {
 
   if (due.length === 0) return;
 
+  const vatContext = vatContextOf(settings);
   const defaultPaymentDays = settings?.defaultPaymentTermDays ?? 30;
 
   for (const sub of due) {
@@ -109,7 +134,7 @@ export async function checkSubscriptions(prisma: PrismaClient): Promise<void> {
     const dueDate = new Date(today);
     dueDate.setDate(dueDate.getDate() + paymentDays);
 
-    const items = (sub.template?.items ?? []).map((item) => {
+    const baseItems = (sub.template?.items ?? []).map((item) => {
       const quantity = item.quantity.toNumber();
       const unitPrice = item.unitPrice.toNumber();
       return {
@@ -123,8 +148,48 @@ export async function checkSubscriptions(prisma: PrismaClient): Promise<void> {
         categoryId: item.categoryId,
       };
     });
-    const totalAmount = calculateInvoiceTotal(items, 0, { roundTo5Rappen: settings?.roundTotalTo5Rappen ?? false });
     const interval = sub.interval as SubscriptionIntervalName;
+    const totalOptions = { roundTo5Rappen: settings?.roundTotalTo5Rappen ?? false };
+    // Without VAT exactly the plain items and total.
+    let billed: {
+      items: ((typeof baseItems)[number] & { vatCode?: VatCode; vatPercent?: number })[];
+      totalAmount: number;
+      document: object;
+    };
+    if (vatContext) {
+      const period = subscriptionPeriod(sub.nextInvoiceDate, interval);
+      try {
+        const result = applyVat({
+          items: baseItems.map((item, i) => ({ ...item, vatCode: sub.template!.items[i].vatCode })),
+          discountPercent: 0,
+          vatNumber: vatContext.vatNumber,
+          // The end of the billed period decides, also for a yearly one across a rate change.
+          rates: vatRatesOn(period.to),
+          options: totalOptions,
+        });
+        billed = {
+          items: result.items,
+          totalAmount: result.totalAmount,
+          document: {
+            vatNumber: result.vat.vatNumber,
+            serviceFrom: period.from,
+            serviceTo: period.to,
+            vatLines: { create: result.vat.lines.map(vatLineColumns) },
+          },
+        };
+      } catch (err) {
+        if (!(err instanceof VatRateMissingError)) throw err;
+        await reportMissingVatRate(prisma, settings, {
+          subscriptionId: sub.id,
+          customerName: customerDisplayName(sub.customer),
+          error: err.message,
+        });
+        continue;
+      }
+    } else {
+      billed = { items: baseItems, totalAmount: calculateInvoiceTotal(baseItems, 0, totalOptions), document: {} };
+    }
+    const { items, totalAmount } = billed;
     // The invoice bills the period starting at the due date (later skipped periods get none).
     const topic = resolveTopic(sub.topic ?? sub.template?.topic, subscriptionPeriodLabel(sub.nextInvoiceDate, interval));
     // Subscription drafts carry no custom text.
@@ -145,6 +210,7 @@ export async function checkSubscriptions(prisma: PrismaClient): Promise<void> {
             totalAmount,
             discountPercent: 0,
             state: "Draft",
+            ...billed.document,
             items: { create: items },
           },
         });

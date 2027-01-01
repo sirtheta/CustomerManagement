@@ -6,11 +6,18 @@ import { Unit } from "@prisma/client";
 import { requireAdmin, requireEditor } from "@/lib/permissions";
 import { parseDecimalInput } from "@/lib/decimal-input";
 import { logAudit } from "@/lib/audit";
+import { VAT_CODES, type VatCode } from "@/lib/vat";
 
 export type ServiceFormState = {
   error?: string;
   fieldErrors?: Record<string, string>;
 };
+
+/** The field is missing while VAT is off: then the stored code stays (or the default applies). */
+function vatCodeOf(formData: FormData): { vatCode?: VatCode } {
+  const code = VAT_CODES.find((c) => c === formData.get("vatCode"));
+  return code ? { vatCode: code } : {};
+}
 
 export async function createService(
   _prev: ServiceFormState,
@@ -48,6 +55,7 @@ export async function createService(
       unitPrice,
       isActive,
       categoryId,
+      ...vatCodeOf(formData),
     },
   });
 
@@ -84,8 +92,8 @@ export async function updateService(
   const categoryId =
     categoryIdRaw && categoryIdRaw !== "" ? parseInt(categoryIdRaw, 10) : null;
 
-  // Price and unit drive billing (time entries are priced from the catalog), so their changes are audited.
-  const before = await prisma.service.findUnique({ where: { id }, select: { unitPrice: true, unit: true } });
+  // Price, unit and VAT code drive billing (time entries are priced from the catalog), so their changes are audited.
+  const before = await prisma.service.findUnique({ where: { id }, select: { unitPrice: true, unit: true, vatCode: true } });
   await prisma.service.update({
     where: { id },
     data: {
@@ -95,6 +103,7 @@ export async function updateService(
       unitPrice,
       isActive,
       categoryId,
+      ...vatCodeOf(formData),
     },
   });
 
@@ -103,6 +112,8 @@ export async function updateService(
     changes.unitPrice = { from: before.unitPrice.toNumber(), to: unitPrice };
   }
   if (before && before.unit !== unit) changes.unit = { from: before.unit, to: unit };
+  const { vatCode } = vatCodeOf(formData);
+  if (before && vatCode && before.vatCode !== vatCode) changes.vatCode = { from: before.vatCode, to: vatCode };
   await logAudit(session, "UPDATE", "Service", id, name, Object.keys(changes).length > 0 ? changes : undefined);
   redirect("/services?flash=service-updated");
 }

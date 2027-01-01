@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import ServiceForm from "../ServiceForm";
 import DeleteServiceButton from "../DeleteServiceButton";
 import { UserRole } from "@prisma/client";
+import { vatRatesOn } from "@/lib/vat";
+import { loadVatContext } from "@/lib/vat-document";
 import { hasRole, isEditorSession, requireSession } from "@/lib/permissions";
 import { EditorOnlyNotice } from "@/components/editor-only-notice";
 
@@ -18,7 +20,7 @@ export default async function EditServicePage({ params }: Props) {
   const { id } = await params;
   const serviceId = parseInt(id, 10);
 
-  const [service, categories, unitOrder, openWorkEntries] = await Promise.all([
+  const [service, categories, unitOrder, openWorkEntries, vatContext] = await Promise.all([
     prisma.service.findUnique({ where: { id: serviceId } }),
     prisma.category.findMany({
       where: { isActive: true },
@@ -26,6 +28,7 @@ export default async function EditServicePage({ params }: Props) {
     }),
     loadUnitOrder(prisma),
     prisma.workEntry.count({ where: { serviceId, invoiceId: null } }),
+    loadVatContext(),
   ]);
 
   if (!service) notFound();
@@ -37,7 +40,7 @@ export default async function EditServicePage({ params }: Props) {
 
   return (
     <div className="space-y-6">
-      <ServiceForm service={serializedService} categories={categories} unitOrder={unitOrder} />
+      <ServiceForm service={serializedService} categories={categories} unitOrder={unitOrder} vatRates={vatContext ? vatRatesOn(new Date()) : undefined} />
       {canDelete && (
         <div className="max-w-2xl flex justify-start">
           <DeleteServiceButton serviceId={serviceId} openWorkEntries={openWorkEntries} />

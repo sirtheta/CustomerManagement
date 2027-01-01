@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { parseDocumentItems } from "@/lib/form-parsers";
+import { DocumentItemsError } from "@/lib/document-items-error";
+import { vatRatesOn } from "@/lib/vat";
 
 function makeFormData(itemsJson: string): FormData {
   const fd = new FormData();
@@ -74,5 +76,60 @@ describe("parseDocumentItems item names", () => {
   it("rejects an item without a name and names its position", () => {
     const fd = makeFormData(JSON.stringify([validItem, { ...validItem, name: "  " }]));
     expect(() => parseDocumentItems(fd)).toThrow(/Position 2 hat keine Bezeichnung/);
+  });
+});
+
+describe("parseDocumentItems with VAT", () => {
+  const vat = { vatNumber: "CHE-123.456.789", rates: vatRatesOn("2027-01-01") };
+  const fd = (items: object[], discount?: string) => {
+    const data = makeFormData(JSON.stringify(items));
+    if (discount) data.set("discountPercent", discount);
+    return data;
+  };
+
+  it("ignores a code sent by the client while VAT is off", () => {
+    const plain = parseDocumentItems(fd([validItem]));
+    expect(parseDocumentItems(fd([{ ...validItem, vatCode: "Reduced", vatPercent: 99 }]))).toEqual(plain);
+    expect(plain.vat).toBeNull();
+    expect(plain.items[0]).not.toHaveProperty("vatCode");
+  });
+
+  it("matches both worked examples of the specification", () => {
+    const first = parseDocumentItems(
+      fd([
+        { ...validItem, unitPrice: 4610, quantity: 0.25, vatCode: "Normal" },
+        { ...validItem, unitPrice: 15, quantity: 12, vatCode: "Normal" },
+      ]),
+      { roundTo5Rappen: true, vat }
+    );
+    expect(first.totalAmount).toBe(1440.45);
+    expect(first.vat!.lines).toEqual([{ vatCode: "Normal", vatPercent: 8.1, netRappen: 133250, vatRappen: 10793 }]);
+
+    const second = parseDocumentItems(
+      fd(
+        [
+          { ...validItem, unitPrice: 100, quantity: 1, vatCode: "Normal" },
+          { ...validItem, unitPrice: 50, quantity: 1, vatCode: "Reduced" },
+        ],
+        "10"
+      ),
+      { roundTo5Rappen: true, vat }
+    );
+    expect(second.totalAmount).toBe(143.45);
+  });
+
+  it("never takes rate or total from the client and defaults to the normal rate", () => {
+    const result = parseDocumentItems(fd([{ ...validItem, vatPercent: 0, totalAmount: 1 }]), { vat });
+    expect(result.totalAmount).toBe(216.2);
+    expect(result.items[0]).toMatchObject({ vatCode: "Normal", totalAmount: 200 });
+    expect(result.items[0].vatPercent).toBe(8.1);
+  });
+
+  it("names a missing rate instead of reporting invalid items", () => {
+    const lodging = fd([{ ...validItem, vatCode: "Lodging" }]);
+    const rates = vatRatesOn("2028-01-01");
+    expect(() => parseDocumentItems(lodging, { vat: { ...vat, rates } })).toThrow(DocumentItemsError);
+    expect(() => parseDocumentItems(lodging, { vat: { ...vat, rates } })).toThrow(/Beherbergung/);
+    expect(() => parseDocumentItems(lodging, { vat: { ...vat, rates, missingRateMessage: "fehlt" } })).toThrow("fehlt");
   });
 });

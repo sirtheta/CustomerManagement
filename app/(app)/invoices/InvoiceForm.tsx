@@ -15,19 +15,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CustomerCombobox } from "@/components/customer-combobox";
-import ItemsEditor, { type ItemData } from "@/components/items-editor";
+import ItemsEditor, { type EditorVat, type ItemData } from "@/components/items-editor";
 import { DatePickerInput } from "@/components/ui/date-picker";
 import { addDays, swissDateString } from "@/lib/date";
 import { effectivePaymentTermDays } from "@/lib/customer-billing";
 import { customerDisplayName } from "@/lib/customer-display";
 import { createInvoice, updateInvoice, type InvoiceFormState } from "./actions";
-import type { Category, Customer, Invoice, Item, Service, Unit } from "@prisma/client";
+import type { Category, Customer, Invoice, Item, Service, Unit, VatCode } from "@prisma/client";
 import { documentLabel } from "@/lib/document-display";
 import { SenderProfileSelect, type SenderProfileOption } from "@/components/sender-profile-select";
 import { afterEditHref } from "@/lib/return-to";
+import { ServicePeriodFields } from "@/components/service-period-fields";
+import { vatRatesOn } from "@/lib/vat";
 
-type SerializedItem = Omit<Item, "unitPrice" | "quantity" | "discountPercent" | "totalAmount"> & {
-  unitPrice: number; quantity: number; discountPercent: number; totalAmount: number;
+type SerializedItem = Omit<Item, "unitPrice" | "quantity" | "discountPercent" | "totalAmount" | "vatPercent"> & {
+  unitPrice: number; quantity: number; discountPercent: number; totalAmount: number; vatPercent: number | null;
 };
 type SerializedInvoice = Omit<Invoice, "totalAmount" | "discountPercent"> & {
   totalAmount: number; discountPercent: number; items: SerializedItem[];
@@ -45,6 +47,7 @@ type SerializedTemplateItem = {
   quantity: number;
   discountPercent: number;
   categoryId: number | null;
+  vatCode: VatCode;
 };
 
 type SerializedTemplate = {
@@ -68,7 +71,13 @@ type Props = {
   roundTo5Rappen?: boolean;
   senderProfiles?: SenderProfileOption[];
   firstSenderLabel?: string;
+  /** The company charges VAT; not used for credit notes. */
+  vatEnabled?: boolean;
+  /** Codes and rates of the original, for a credit note to an invoice with VAT. */
+  creditVat?: EditorVat;
 };
+
+const toDay = (date: Date | null | undefined) => (date ? new Date(date).toISOString().split("T")[0] : "");
 
 function toItemData(item: SerializedItem): ItemData {
   return {
@@ -81,6 +90,7 @@ function toItemData(item: SerializedItem): ItemData {
     totalAmount: item.totalAmount,
     customText: item.customText ?? "",
     categoryId: item.categoryId,
+    vatCode: item.vatCode,
   };
 }
 
@@ -98,6 +108,8 @@ export default function InvoiceForm({
   roundTo5Rappen,
   senderProfiles = [],
   firstSenderLabel = "Standard (Firmendaten)",
+  vatEnabled = false,
+  creditVat,
 }: Props) {
   const action = invoice
     ? updateInvoice.bind(null, invoice.id)
@@ -132,6 +144,16 @@ export default function InvoiceForm({
   const [discountInput, setDiscountInput] = useState(invoice?.discountPercent?.toString() ?? "0");
   const discountPercent = Number(discountInput.replace(",", ".")) || 0;
 
+  const [serviceFrom, setServiceFrom] = useState(toDay(invoice?.serviceFrom));
+  const [serviceTo, setServiceTo] = useState(toDay(invoice?.serviceTo));
+  // The end of the service decides the rate (only a start = that single day), else the invoice date.
+  const showVatFields = vatEnabled && !creditNoteFor;
+  const editorVat = creditNoteFor
+    ? creditVat
+    : vatEnabled
+      ? { rates: vatRatesOn(serviceTo || serviceFrom || invoiceDate) }
+      : undefined;
+
   function handleDateChange(value: string) {
     setInvoiceDate(value);
     setDueDate(addDays(value, termDays));
@@ -165,6 +187,7 @@ export default function InvoiceForm({
         totalAmount: item.unitPrice * item.quantity,
         customText: "",
         categoryId: item.categoryId,
+        vatCode: item.vatCode,
       }))
     );
     setTemplateKey((k) => k + 1);
@@ -251,6 +274,10 @@ export default function InvoiceForm({
               )}
             </div>
 
+            {showVatFields && (
+              <ServicePeriodFields from={serviceFrom} to={serviceTo} onFromChange={setServiceFrom} onToChange={setServiceTo} />
+            )}
+
             {/* A credit note keeps the sender of its original invoice. */}
             {!creditNoteFor && (
               <SenderProfileSelect profiles={senderProfiles} firstLabel={firstSenderLabel} value={invoice?.senderProfileId ?? null} />
@@ -310,6 +337,7 @@ export default function InvoiceForm({
               unitOrder={unitOrder}
               documentDiscountPercent={discountPercent}
               roundTo5Rappen={roundTo5Rappen}
+              vat={editorVat}
               documentDiscountLabel={creditNoteFor ? `Rabatt der Originalrechnung ${discountPercent} %` : undefined}
             />
           </CardContent>

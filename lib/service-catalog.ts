@@ -16,6 +16,7 @@ export async function saveItemsToCatalog(
         unitPrice: item.unitPrice,
         isActive: true,
         categoryId: item.categoryId,
+        ...(item.vatCode ? { vatCode: item.vatCode } : {}),
       },
     });
   }

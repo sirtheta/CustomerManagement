@@ -48,6 +48,7 @@ export async function saveAsTemplate(
           unitPrice: item.unitPrice,
           quantity: item.quantity,
           categoryId: item.categoryId,
+          ...(item.vatCode ? { vatCode: item.vatCode } : {}),
         })),
       },
     },
@@ -92,6 +93,8 @@ export async function updateTemplate(
             unitPrice: item.unitPrice,
             quantity: item.quantity,
             categoryId: item.categoryId,
+            // Sent along even while VAT is off, so editing a template then does not reset it.
+            ...(item.vatCode ? { vatCode: item.vatCode } : {}),
           })),
         },
       },

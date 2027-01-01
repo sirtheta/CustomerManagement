@@ -6,6 +6,8 @@ import { hasRole, isEditorSession, requireSession } from "@/lib/permissions";
 import { EditorOnlyNotice } from "@/components/editor-only-notice";
 import DeleteTemplateButton from "./DeleteTemplateButton";
 import ItemsView from "@/components/items-view";
+import { vatRatesOn } from "@/lib/vat";
+import { loadVatContext } from "@/lib/vat-document";
 import { BackLink } from "@/components/back-link";
 
 export default async function TemplatesPage() {
@@ -18,6 +20,8 @@ export default async function TemplatesPage() {
     include: { items: { orderBy: { id: "asc" } } },
     orderBy: { name: "asc" },
   });
+
+  const rates = (await loadVatContext()) ? vatRatesOn(new Date()) : null;
 
   return (
     <div className="space-y-4">
@@ -67,6 +71,7 @@ export default async function TemplatesPage() {
                       quantity: item.quantity.toNumber(),
                       unitPrice: item.unitPrice.toNumber(),
                       discountPercent: 0,
+                      ...(rates ? { vatCode: item.vatCode, vatPercent: rates[item.vatCode] ?? 0 } : {}),
                       totalAmount:
                         item.quantity.toNumber() * item.unitPrice.toNumber(),
                     }))}

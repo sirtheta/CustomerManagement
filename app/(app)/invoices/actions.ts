@@ -6,8 +6,9 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { ANALYTICS_CACHE_TAG } from "@/lib/cache-tags";
 import { InvoiceState } from "@prisma/client";
 import { requireAdmin, requireEditor } from "@/lib/permissions";
-import { type ItemData } from "@/components/items-editor-schema";
-import { parseDocumentItems } from "@/lib/form-parsers";
+import { parseDocumentItems, type ParsedItems } from "@/lib/form-parsers";
+import { CREDIT_VAT_CODE_ERROR, vatRatesFromLines } from "@/lib/vat";
+import { loadVatContext, resolveFormVat, vatDraftBlocker } from "@/lib/vat-document";
 import { DocumentItemsError } from "@/lib/document-items-error";
 import { loadTotalOptions } from "@/lib/total-options";
 import { assertCustomerActive } from "@/lib/customer-archive";
@@ -64,12 +65,14 @@ export async function createInvoice(
   const sender = await resolveSenderProfileId(prisma, formData.get("senderProfileId"));
   if (sender.error !== undefined) return { error: sender.error };
 
-  let items: ItemData[];
-  let totalAmount: number;
-  let discountPercent: number;
+  const date = new Date(dateRaw);
+  const formVat = await resolveFormVat(formData, date);
+  if ("error" in formVat) return { error: formVat.error };
+
+  let parsed: ParsedItems;
   const totalOptions = await loadTotalOptions();
   try {
-    ({ items, totalAmount, discountPercent } = parseDocumentItems(formData, totalOptions));
+    parsed = parseDocumentItems(formData, { ...totalOptions, vat: formVat.vat });
   } catch (err) {
     log.error({ err }, "createInvoice: invalid items JSON");
     return { error: err instanceof DocumentItemsError ? err.message : "Ungültige Positionsdaten." };
@@ -82,11 +85,11 @@ export async function createInvoice(
       customerId,
       topic: normalizeTopic(formData.get("topic")),
       customUserText: customUserText || null,
-      date: new Date(dateRaw),
+      date,
       dueDate: new Date(dueDateRaw),
-      totalAmount,
-      discountPercent,
-      items,
+      ...parsed,
+      serviceFrom: formVat.serviceFrom,
+      serviceTo: formVat.serviceTo,
       senderProfileId: sender.id,
     }));
   } catch (err) {
@@ -107,7 +110,14 @@ export async function updateInvoice(
   const session = await requireEditor();
   const existing = await prisma.invoice.findUnique({
     where: { id },
-    select: { creditNoteForId: true, customerId: true, senderProfileId: true },
+    select: {
+      creditNoteForId: true,
+      customerId: true,
+      senderProfileId: true,
+      serviceFrom: true,
+      serviceTo: true,
+      creditNoteFor: { select: { vatNumber: true, vatLines: { select: { vatCode: true, vatPercent: true } } } },
+    },
   });
   if (!existing) return { error: "Rechnung nicht gefunden." };
   const isCreditNote = existing.creditNoteForId != null;
@@ -136,12 +146,30 @@ export async function updateInvoice(
     senderProfileId = sender.id;
   }
 
-  let items: ItemData[];
-  let totalAmount: number;
-  let discountPercent: number;
+  const date = new Date(dateRaw);
+  // A credit note follows its original (number, rates, service period), never today's settings.
+  const original = existing.creditNoteFor;
+  const formVat = isCreditNote
+    ? {
+        serviceFrom: existing.serviceFrom ?? null,
+        serviceTo: existing.serviceTo ?? null,
+        vat: original?.vatNumber
+          ? {
+              vatNumber: original.vatNumber,
+              rates: vatRatesFromLines(
+                original.vatLines.map((line) => ({ vatCode: line.vatCode, vatPercent: line.vatPercent.toNumber() }))
+              ),
+              missingRateMessage: CREDIT_VAT_CODE_ERROR,
+            }
+          : undefined,
+      }
+    : await resolveFormVat(formData, date);
+  if ("error" in formVat) return { error: formVat.error };
+
+  let parsed: ParsedItems;
   const totalOptions = await loadTotalOptions();
   try {
-    ({ items, totalAmount, discountPercent } = parseDocumentItems(formData, totalOptions));
+    parsed = parseDocumentItems(formData, { ...totalOptions, vat: formVat.vat });
   } catch (err) {
     log.error({ id, err }, "updateInvoice: invalid items JSON");
     return { error: err instanceof DocumentItemsError ? err.message : "Ungültige Positionsdaten." };
@@ -152,14 +180,15 @@ export async function updateInvoice(
     customerId,
     topic: normalizeTopic(formData.get("topic")),
     customUserText: customUserText || null,
-    date: new Date(dateRaw),
-    dueDate: isCreditNote ? new Date(dateRaw) : new Date(dueDateRaw),
-    totalAmount,
-    discountPercent,
-    items,
+    date,
+    dueDate: isCreditNote ? date : new Date(dueDateRaw),
+    ...parsed,
+    serviceFrom: formVat.serviceFrom,
+    serviceTo: formVat.serviceTo,
     senderProfileId,
   };
   if (isCreditNote) {
+    const { items, totalAmount } = parsed;
     if (items.length === 0 || items.some((item) => item.quantity <= 0)) {
       return { error: "Eine Gutschrift braucht mindestens eine Position mit positiver Menge." };
     }
@@ -217,7 +246,16 @@ export async function updateInvoiceStatus(
 
   const current = await prisma.invoice.findUnique({
     where: { id },
-    select: { state: true, documentNumber: true, totalAmount: true, creditNoteForId: true },
+    select: {
+      state: true,
+      documentNumber: true,
+      totalAmount: true,
+      creditNoteForId: true,
+      date: true,
+      serviceTo: true,
+      vatNumber: true,
+      vatLines: { select: { vatCode: true, vatPercent: true } },
+    },
   });
   if (!current) return { error: "Rechnung nicht gefunden." };
   if (current.state === state) return {};
@@ -248,6 +286,8 @@ export async function updateInvoiceStatus(
   const NUMBERED_STATES: InvoiceState[] = ["Sent", "Overdue", "Paid"];
   let documentNumber = current.documentNumber;
   if (!current.documentNumber && NUMBERED_STATES.includes(state)) {
+    const vatError = vatDraftBlocker(current, await loadVatContext());
+    if (vatError) return { error: vatError };
     documentNumber = await assignDocumentNumber("invoice", id, { actor: session });
   }
 
