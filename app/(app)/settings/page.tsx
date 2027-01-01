@@ -8,6 +8,8 @@ import ModulesCard from "./ModulesCard";
 import { modulesFromSettings } from "@/lib/modules";
 import { DEFAULT_PREFIXES } from "@/lib/document-number";
 import { holderNameOnQrBlocker, holderNameOnQrForced } from "@/lib/company-completeness";
+import { vatContextOf } from "@/lib/vat-document";
+import { countOutdatedDrafts, vatBlocker } from "@/lib/vat-settings";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { requireAdmin } from "@/lib/permissions";
@@ -24,6 +26,18 @@ export default async function SettingsPage() {
   const [activeSubscriptions, pendingEmails] = modules.subscriptions
     ? await Promise.all([prisma.subscription.count({ where: { active: true, customer: { archivedAt: null } } }), prisma.pendingEmail.count()])
     : [0, 0];
+  // Drafts that have to be saved again once the VAT switch is flipped from where it stands now.
+  const vatNumber = c?.vatNumber ?? null;
+  const vatEnabled = s?.vatEnabled ?? false;
+  const vatBlockedBy = vatBlocker(c);
+  const vatDraftsAfterSwitch =
+    !vatEnabled && vatBlockedBy
+      ? 0
+      : await countOutdatedDrafts(
+          prisma,
+          vatContextOf({ vatEnabled: !vatEnabled, companyInfo: { vatNumber } }),
+          { includeQuotes: modules.quotes }
+        );
 
   return (
     <div className="space-y-6">
@@ -79,6 +93,10 @@ export default async function SettingsPage() {
           companyEmail={c?.companyEmail ?? ""}
           companyPhone={c?.companyPhone ?? ""}
           companyIBAN={c?.companyIBAN ?? ""}
+          vatNumber={vatNumber ?? ""}
+          vatEnabled={vatEnabled}
+          vatBlocker={vatBlockedBy}
+          vatDraftsAfterSwitch={vatDraftsAfterSwitch}
           numberFormat={s?.numberFormat ?? "de-CH"}
           defaultPaymentTermDays={s?.defaultPaymentTermDays ?? 30}
           defaultQuoteValidityDays={s?.defaultQuoteValidityDays ?? 30}

@@ -23,6 +23,7 @@ import { ADDRESS_LIMITS, CREDITOR_COUNTRIES } from "@/lib/address";
 import { DEFAULT_PREFIXES } from "@/lib/document-number";
 import { APP_NAME } from "@/lib/app-name";
 import { holderNameOnQrBlocker, holderNameOnQrForced } from "@/lib/company-completeness";
+import { parseVatNumber, vatBlocker } from "@/lib/vat-settings";
 
 const log = logger.child({ module: "settings" });
 
@@ -52,6 +53,10 @@ export async function saveSettings(
     if (!ibanCheck.valid) return { error: `Ungültige IBAN: ${ibanCheck.error}` };
     companyIBAN = ibanCheck.iban;
   }
+
+  const vatNumberInput = parseVatNumber(String(formData.get("vatNumber") ?? ""), settings?.vatEnabled ?? false);
+  if ("error" in vatNumberInput) return vatNumberInput;
+  const { vatNumber } = vatNumberInput;
 
   const logoFile = formData.get("logo") as File | null;
   let logoBytes: Uint8Array<ArrayBuffer> | null = null;
@@ -89,6 +94,7 @@ export async function saveSettings(
     companyEmail: (formData.get("companyEmail") as string) || null,
     companyPhone: (formData.get("companyPhone") as string) || null,
     companyIBAN,
+    vatNumber,
     ...(logoBytes ? { companyLogo: logoBytes } : {}),
   };
 
@@ -210,8 +216,12 @@ export async function saveSettings(
   }
 
   const sensitiveChanges = diffSensitiveSettings(
-    { ...settings, companyIBAN: settings?.companyInfo?.companyIBAN ?? null },
-    { ...appData, companyIBAN }
+    {
+      ...settings,
+      companyIBAN: settings?.companyInfo?.companyIBAN ?? null,
+      vatNumber: settings?.companyInfo?.vatNumber ?? null,
+    },
+    { ...appData, companyIBAN, vatNumber }
   );
   if (sensitiveChanges) {
     await logAudit(session, "UPDATE", "Settings", settings?.applicationSettingsId, "Einstellungen", sensitiveChanges);
@@ -221,10 +231,11 @@ export async function saveSettings(
   return { success: true, _ts: Date.now() };
 }
 
-// Fields that redirect money or mail (QR account, sender, numbering, admin channels)
+// Fields that redirect money or mail (QR account, sender, numbering, admin channels) and the VAT number
 // are audited with old and new value; secrets only as changed, never in clear text.
 const AUDITED_SETTINGS = [
   "companyIBAN",
+  "vatNumber",
   "invoiceNumberPrefix",
   "quoteNumberPrefix",
   "smtpHost",
@@ -570,6 +581,7 @@ export async function setModule(key: string, enabled: boolean): Promise<ActionSt
 const IMMEDIATE_SETTINGS = {
   useHolderNameOnQR: null,
   roundTotalTo5Rappen: "Rundung",
+  vatEnabled: "MWST",
   notifyOverdueEnabled: null,
   notifyPendingEnabled: null,
 } as const;
@@ -589,6 +601,10 @@ export async function setSetting(key: string, value: boolean): Promise<ActionSta
       return { error: "Ohne Firmenname wird immer der Inhabername verwendet." };
     }
     const blocker = value ? holderNameOnQrBlocker(settings.companyInfo) : null;
+    if (blocker) return { error: blocker };
+  }
+  if (settingKey === "vatEnabled" && value) {
+    const blocker = vatBlocker(settings.companyInfo);
     if (blocker) return { error: blocker };
   }
 
