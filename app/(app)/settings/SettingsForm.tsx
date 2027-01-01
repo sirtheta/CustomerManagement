@@ -30,6 +30,12 @@ type Props = {
   companyEmail: string;
   companyPhone: string;
   companyIBAN: string;
+  vatNumber: string;
+  vatEnabled: boolean;
+  /** Why VAT cannot be switched on yet (from the stored number), null if it can. */
+  vatBlocker: string | null;
+  /** Drafts that must be saved again after flipping the VAT switch. */
+  vatDraftsAfterSwitch: number;
   numberFormat: string;
   defaultPaymentTermDays: number;
   defaultQuoteValidityDays: number;
@@ -88,6 +94,10 @@ export default function SettingsForm(props: Props) {
   // and goes away as soon as the field is edited.
   const [editedIbanAfter, setEditedIbanAfter] = useState<ActionState | undefined>(undefined);
   const ibanError = state?.error?.startsWith("Ungültige IBAN") && editedIbanAfter !== state ? state.error : null;
+
+  const [editedVatNumberAfter, setEditedVatNumberAfter] = useState<ActionState | undefined>(undefined);
+  const vatNumberError =
+    state?.error?.includes("MWST-Nummer") && editedVatNumberAfter !== state ? state.error : null;
 
   // The form is dirty while its FormData differs from what it held when it was
   // mounted (a save or a discard remounts it through `key`).
@@ -239,9 +249,52 @@ export default function SettingsForm(props: Props) {
               </p>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Hinweis: Rechnungen und Offerten werden ohne MWST ausgewiesen. Für MWST-pflichtige Betriebe ist die App derzeit nicht geeignet.
-          </p>
+          <div className="space-y-4 pt-4 border-t">
+            <div className="space-y-1">
+              <Label htmlFor="vatNumber">MWST-Nummer</Label>
+              <Input
+                id="vatNumber"
+                name="vatNumber"
+                defaultValue={props.vatNumber}
+                placeholder="CHE-123.456.788"
+                className="font-mono"
+                onInput={() => setEditedVatNumberAfter(state)}
+                aria-invalid={vatNumberError ? true : undefined}
+                aria-describedby={vatNumberError ? "vatNumber-error" : undefined}
+              />
+              {vatNumberError && (
+                <p id="vatNumber-error" role="alert" className="text-sm text-destructive">
+                  {vatNumberError}
+                </p>
+              )}
+            </div>
+            <ImmediateCheckbox
+              id="vatEnabled"
+              label="MWST abrechnen"
+              description={
+                <>
+                  Nur einschalten, wenn der Betrieb im MWST-Register eingetragen ist. Unterstützt wird die effektive
+                  Abrechnungsmethode, nicht der Saldosteuersatz. Alle Preise gelten dann ohne MWST, sie wird auf
+                  Rechnungen und Offerten dazugerechnet.
+                  {!props.vatEnabled && props.vatBlocker && (
+                    <span className="block text-amber-700 dark:text-amber-500">{props.vatBlocker}</span>
+                  )}
+                  {props.vatDraftsAfterSwitch > 0 && (
+                    <span className="block text-amber-700 dark:text-amber-500">
+                      Nach dem {props.vatEnabled ? "Ausschalten" : "Einschalten"}{" "}
+                      {props.vatDraftsAfterSwitch === 1
+                        ? "muss 1 offener Entwurf"
+                        : `müssen ${props.vatDraftsAfterSwitch} offene Entwürfe`}{" "}
+                      geöffnet und neu gespeichert werden, bevor der Versand möglich ist.
+                    </span>
+                  )}
+                </>
+              }
+              checked={props.vatEnabled}
+              disabled={!props.vatEnabled && !!props.vatBlocker}
+              save={(next) => setSetting("vatEnabled", next)}
+            />
+          </div>
         </CardContent>
       </Card>
 
