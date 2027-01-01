@@ -11,6 +11,7 @@ import { Prisma } from "@prisma/client";
 import type { Customer, Unit } from "@prisma/client";
 import { splitTotals } from "@/lib/calculations";
 import { UNIT_PDF_LABELS } from "@/lib/units";
+import { UNIT_PRICE_MAX_DECIMALS } from "@/lib/utils";
 import { billingRecipient, customerRecipient, type BillingFields } from "@/lib/customer-billing";
 
 const log = logger.child({ module: "pdf" });
@@ -108,10 +109,10 @@ function foreignCountryLine(code?: string | null): string | null {
   return code && code !== "CH" ? countryName(code) : null;
 }
 
-function fmt(n: number, locale: string) {
+function fmt(n: number, locale: string, maxDecimals = 2) {
   return new Intl.NumberFormat(locale, {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: maxDecimals,
   }).format(n);
 }
 
@@ -437,7 +438,7 @@ export async function generateDocumentPdf(
         x += COL_W.qty;
         pdf.text(UNIT_PDF_LABELS[item.unit], x, y, { width: COL_W.unit, align: "right" });
         x += COL_W.unit;
-        pdf.text(`CHF ${fmt(Number(item.unitPrice), locale)}`, x, y, {
+        pdf.text(`CHF ${fmt(Number(item.unitPrice), locale, UNIT_PRICE_MAX_DECIMALS)}`, x, y, {
           width: COL_W.price,
           align: "right",
         });

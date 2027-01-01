@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency, formatUnitPrice } from "@/lib/utils";
 import { UNIT_LABELS, UNIT_VALUES } from "@/lib/units";
 import { calculateInvoiceTotal, validateDiscountPercent } from "@/lib/calculations";
 import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -545,7 +545,7 @@ export default function ItemsEditor({
                     </div>
                   </div>
                   <div className="text-xs text-muted-foreground whitespace-nowrap shrink-0">
-                    {formatCurrency(s.unitPrice)}
+                    {formatUnitPrice(s.unitPrice)}
                   </div>
                 </button>
               ));
