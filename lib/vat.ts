@@ -149,3 +149,40 @@ export function calculateDocumentVat(
 export function vatRatesFromLines(lines: { vatCode: VatCode; vatPercent: number }[]): VatRates {
   return Object.fromEntries(lines.map((line) => [line.vatCode, line.vatPercent]));
 }
+
+/** Tax contained in a gross amount: suggestion for input tax, share of a reminder fee. */
+export function includedVatRappen(grossRappen: number, percent: number): number {
+  const rate = perMille(percent);
+  return Math.round((grossRappen * rate) / (1000 + rate));
+}
+
+/**
+ * Hard limits of an entered input tax. Deliberately not capped at the normal rate: a customs or
+ * courier bill can consist almost entirely of deductible import tax (Art. 28 MWSTG).
+ */
+export function inputVatError(amountRappen: number, vatRappen: number): string | null {
+  if (!Number.isInteger(vatRappen)) return "Bitte einen gültigen Vorsteuerbetrag eingeben.";
+  if (vatRappen < 0) return "Die Vorsteuer darf nicht negativ sein.";
+  if (vatRappen > amountRappen) return "Die Vorsteuer darf nicht höher sein als der Betrag.";
+  return null;
+}
+
+/** More tax than the normal rate would contain: probably a typo, unless it is import tax. */
+export function isUnusuallyHighInputVat(amountRappen: number, vatRappen: number, date: Date | string): boolean {
+  const normal = vatPercentOn("Normal", date);
+  return normal !== null && vatRappen > includedVatRappen(amountRappen, normal);
+}
+
+/**
+ * Rate contained in a reminder fee (part of the consideration, MWST-Info 07 no. 1.1). It follows
+ * the invoice; with several taxed rates the normal rate applies, as for ancillary costs
+ * (MWST-Info 16 no. 2.4.3). Null = no tax on the fee. `date` = service date of the invoice.
+ */
+export function feeVatPercent(
+  lines: { vatCode: VatCode; vatPercent: number }[],
+  date: Date | string
+): number | null {
+  const taxed = lines.filter((line) => line.vatPercent > 0);
+  if (taxed.length === 0) return null;
+  return taxed.length === 1 ? taxed[0].vatPercent : vatPercentOn("Normal", date);
+}

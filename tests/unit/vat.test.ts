@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   calculateDocumentVat,
+  feeVatPercent,
+  includedVatRappen,
+  inputVatError,
+  isUnusuallyHighInputVat,
   type VatItem,
   vatPercentOn,
   VatRateMissingError,
@@ -101,5 +105,45 @@ describe("calculateDocumentVat", () => {
     const old = calculateDocumentVat([item("Normal", 1, 100)], 0, vatRatesOn("2023-12-31"));
     expect(vatRatesFromLines(old.lines)).toEqual({ Normal: 7.7 });
     expect(calculateDocumentVat([item("Normal", 1, 50)], 0, vatRatesFromLines(old.lines)).vatRappen).toBe(385);
+  });
+});
+
+describe("tax included in a gross amount", () => {
+  it("suggests the input tax of an expense", () => {
+    expect(includedVatRappen(54050, 8.1)).toBe(4050);
+    expect(includedVatRappen(2000, 8.1)).toBe(150);
+    expect(includedVatRappen(10000, 0)).toBe(0);
+  });
+
+  it("accepts input tax from 0 up to the amount (import tax bills are mostly tax)", () => {
+    expect(inputVatError(6500, 0)).toBeNull();
+    expect(inputVatError(6500, 5000)).toBeNull();
+    expect(inputVatError(6500, 6500)).toBeNull();
+    expect(inputVatError(6500, -1)).toBe("Die Vorsteuer darf nicht negativ sein.");
+    expect(inputVatError(6500, 6501)).toBe("Die Vorsteuer darf nicht höher sein als der Betrag.");
+    expect(inputVatError(6500, NaN)).toBe("Bitte einen gültigen Vorsteuerbetrag eingeben.");
+  });
+
+  it("flags more tax than the normal rate allows, as a hint only", () => {
+    expect(isUnusuallyHighInputVat(54050, 4050, "2027-01-01")).toBe(false);
+    expect(isUnusuallyHighInputVat(54050, 4051, "2027-01-01")).toBe(true);
+  });
+});
+
+describe("feeVatPercent", () => {
+  const line = (vatCode: VatItem["vatCode"], vatPercent: number) => ({ vatCode, vatPercent });
+
+  it("follows the only rate of the invoice", () => {
+    expect(feeVatPercent([line("Reduced", 2.6)], "2027-01-01")).toBe(2.6);
+    expect(feeVatPercent([line("Reduced", 2.6), line("Exempt", 0)], "2027-01-01")).toBe(2.6);
+  });
+
+  it("uses the normal rate when the invoice has several", () => {
+    expect(feeVatPercent([line("Reduced", 2.6), line("Lodging", 3.8)], "2027-01-01")).toBe(8.1);
+  });
+
+  it("has no tax for invoices without taxed items or without VAT", () => {
+    expect(feeVatPercent([line("ZeroRated", 0), line("Exempt", 0)], "2027-01-01")).toBeNull();
+    expect(feeVatPercent([], "2027-01-01")).toBeNull();
   });
 });
