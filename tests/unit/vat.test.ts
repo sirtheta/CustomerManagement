@@ -5,6 +5,7 @@ import {
   includedVatRappen,
   inputVatError,
   isUnusuallyHighInputVat,
+  splitPayments,
   type VatItem,
   vatPercentOn,
   VatRateMissingError,
@@ -145,5 +146,72 @@ describe("feeVatPercent", () => {
   it("has no tax for invoices without taxed items or without VAT", () => {
     expect(feeVatPercent([line("ZeroRated", 0), line("Exempt", 0)], "2027-01-01")).toBeNull();
     expect(feeVatPercent([], "2027-01-01")).toBeNull();
+  });
+});
+
+describe("splitPayments", () => {
+  const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
+  const sumVat = (shares: Map<number, { vatRappen: number }>) => [...shares.values()].reduce((s, x) => s + x.vatRappen, 0);
+
+  it("splits a full payment", () => {
+    const shares = splitPayments({ totalRappen: 108100, vatRappen: 8100 }, [], [{ id: 1, date: day("2027-02-01"), rappen: 108100 }]);
+    expect(shares.get(1)).toEqual({ netRappen: 100000, vatRappen: 8100 });
+  });
+
+  it("adds up to the exact tax over any partial payments, rounding stays in the net", () => {
+    const invoice = { totalRappen: 144045, vatRappen: 10793 };
+    for (const size of [1, 7, 333, 9999, 50000]) {
+      const payments = [];
+      for (let left = invoice.totalRappen, id = 1; left > 0 && id <= 400; id++) {
+        const rappen = id === 400 ? left : Math.min(size, left);
+        payments.push({ id, date: day("2027-02-01"), rappen });
+        left -= rappen;
+      }
+      const shares = splitPayments(invoice, [], payments);
+      expect(sumVat(shares)).toBe(10793);
+      for (const p of payments) {
+        const share = shares.get(p.id)!;
+        expect(share.netRappen + share.vatRappen).toBe(p.rappen);
+      }
+    }
+  });
+
+  it("takes sent credit notes out first (mixed rates)", () => {
+    // 100.00 at 8.1 % and 100.00 at 2.6 %; the first item is credited, the rest is paid.
+    const shares = splitPayments(
+      { totalRappen: 21070, vatRappen: 1070 },
+      [{ date: new Date("2027-02-01T14:30:00.000Z"), totalRappen: 10810, vatRappen: 810 }],
+      [{ id: 1, date: day("2027-02-01"), rappen: 10260 }]
+    );
+    expect(shares.get(1)).toEqual({ netRappen: 10000, vatRappen: 260 });
+  });
+
+  it("ignores later credit notes, so a closed year does not change", () => {
+    const shares = splitPayments(
+      { totalRappen: 21070, vatRappen: 1070 },
+      [{ date: day("2028-01-10"), totalRappen: 10810, vatRappen: 810 }],
+      [
+        { id: 1, date: day("2027-12-20"), rappen: 5000 },
+        { id: 2, date: day("2028-02-01"), rappen: 5260 },
+      ]
+    );
+    expect(shares.get(1)).toEqual({ netRappen: 4746, vatRappen: 254 });
+    expect(sumVat(shares)).toBe(260);
+  });
+
+  it("orders by date, then id, whatever the input order", () => {
+    const shares = splitPayments({ totalRappen: 3, vatRappen: 1 }, [], [
+      { id: 2, date: day("2027-02-02"), rappen: 1 },
+      { id: 3, date: day("2027-02-02"), rappen: 1 },
+      { id: 1, date: day("2027-02-01"), rappen: 1 },
+    ]);
+    expect([1, 2, 3].map((id) => shares.get(id)!.vatRappen)).toEqual([0, 1, 0]);
+  });
+
+  it("puts no tax into an overpayment or an invoice without VAT", () => {
+    const over = splitPayments({ totalRappen: 10810, vatRappen: 810 }, [], [{ id: 1, date: day("2027-02-01"), rappen: 12000 }]);
+    expect(over.get(1)).toEqual({ netRappen: 11190, vatRappen: 810 });
+    const plain = splitPayments({ totalRappen: 10000, vatRappen: 0 }, [], [{ id: 1, date: day("2027-02-01"), rappen: 10000 }]);
+    expect(plain.get(1)).toEqual({ netRappen: 10000, vatRappen: 0 });
   });
 });

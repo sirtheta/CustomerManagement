@@ -186,3 +186,42 @@ export function feeVatPercent(
   if (taxed.length === 0) return null;
   return taxed.length === 1 ? taxed[0].vatPercent : vatPercentOn("Normal", date);
 }
+
+export type PaymentShare = { netRappen: number; vatRappen: number };
+
+/**
+ * Splits the payments of one invoice into net and tax. Cumulative: after every payment the tax so
+ * far is `paid * tax / total`, and the payment gets the difference to the step before, so the
+ * shares of a settled invoice add up to its tax without a remainder. The base is the invoice less
+ * the credit notes sent up to the day of the payment: with mixed rates the remainder can carry
+ * quite another share of tax, and later credit notes must not change an earlier year. 5-Rappen
+ * rounding counts as net; money beyond the total carries no tax.
+ *
+ * Pass every payment of the invoice (not only those of a year) and credit notes as positive amounts.
+ */
+export function splitPayments(
+  invoice: { totalRappen: number; vatRappen: number },
+  credits: { date: Date; totalRappen: number; vatRappen: number }[],
+  payments: { id: number; date: Date; rappen: number }[]
+): Map<number, PaymentShare> {
+  const shares = new Map<number, PaymentShare>();
+  const ordered = [...payments].sort((a, b) => a.date.getTime() - b.date.getTime() || a.id - b.id);
+  let paid = 0;
+  let taxSoFar = 0;
+  for (const payment of ordered) {
+    paid += payment.rappen;
+    const day = dayOf(payment.date);
+    let total = invoice.totalRappen;
+    let tax = invoice.vatRappen;
+    for (const credit of credits) {
+      if (dayOf(credit.date) > day) continue;
+      total -= credit.totalRappen;
+      tax -= credit.vatRappen;
+    }
+    const taxNow = total > 0 ? Math.round((Math.min(paid, total) * tax) / total) : 0;
+    const vatRappen = taxNow - taxSoFar;
+    shares.set(payment.id, { netRappen: payment.rappen - vatRappen, vatRappen });
+    taxSoFar = taxNow;
+  }
+  return shares;
+}
