@@ -24,7 +24,7 @@ export async function GET(
   const [quote, settings] = await Promise.all([
     prisma.quote.findUnique({
       where: { id: quoteId },
-      include: { customer: true, senderProfile: true, items: { orderBy: { id: "asc" } } },
+      include: { customer: true, senderProfile: true, vatLines: true, items: { orderBy: { id: "asc" } } },
     }),
     prisma.applicationSettings.findFirst({
       include: { companyInfo: true },

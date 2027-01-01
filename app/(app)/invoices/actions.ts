@@ -7,7 +7,7 @@ import { ANALYTICS_CACHE_TAG } from "@/lib/cache-tags";
 import { InvoiceState } from "@prisma/client";
 import { requireAdmin, requireEditor } from "@/lib/permissions";
 import { parseDocumentItems, type ParsedItems } from "@/lib/form-parsers";
-import { vatRatesFromLines } from "@/lib/vat";
+import { CREDIT_VAT_CODE_ERROR, vatRatesFromLines } from "@/lib/vat";
 import { loadVatContext, resolveFormVat, vatDraftBlocker } from "@/lib/vat-document";
 import { DocumentItemsError } from "@/lib/document-items-error";
 import { loadTotalOptions } from "@/lib/total-options";
@@ -159,7 +159,7 @@ export async function updateInvoice(
               rates: vatRatesFromLines(
                 original.vatLines.map((line) => ({ vatCode: line.vatCode, vatPercent: line.vatPercent.toNumber() }))
               ),
-              missingRateMessage: "Diese Position hat einen MWST-Satz, der auf der Rechnung nicht vorkommt.",
+              missingRateMessage: CREDIT_VAT_CODE_ERROR,
             }
           : undefined,
       }

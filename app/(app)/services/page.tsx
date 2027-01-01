@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { FlashToast } from "@/components/flash-toast";
 import prisma from "@/lib/prisma";
+import { vatItemLabel, vatRatesOn } from "@/lib/vat";
+import { loadVatContext } from "@/lib/vat-document";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,7 +50,7 @@ export default async function ServicesPage({ searchParams }: Props) {
       }
     : undefined;
 
-  const [services, totalCount] = await Promise.all([
+  const [services, totalCount, vatContext] = await Promise.all([
     prisma.service.findMany({
       where,
       orderBy: { [sortField]: sortOrder },
@@ -57,8 +59,10 @@ export default async function ServicesPage({ searchParams }: Props) {
       take: PAGE_SIZE,
     }),
     prisma.service.count({ where }),
+    loadVatContext(),
   ]);
 
+  const vatRates = vatContext ? vatRatesOn(new Date()) : null;
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   function sortHref(col: SortField) {
@@ -109,6 +113,7 @@ export default async function ServicesPage({ searchParams }: Props) {
               {s.description && <p className="text-xs text-muted-foreground">{s.description}</p>}
               <p className="text-sm text-muted-foreground">
                 {s.category?.name ?? "—"} · {UNIT_LABELS[s.unit]}
+                {vatRates && ` · MWST ${vatItemLabel(s.vatCode, vatRates[s.vatCode] ?? 0)}`}
               </p>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold">{formatUnitPrice(s.unitPrice.toNumber())}</span>
@@ -147,6 +152,7 @@ export default async function ServicesPage({ searchParams }: Props) {
                   Preis
                 </SortableColumn>
               </TableHead>
+              {vatRates && <TableHead>MWST</TableHead>}
               <TableHead>Status</TableHead>
               <TableHead className="w-24" />
             </TableRow>
@@ -154,7 +160,7 @@ export default async function ServicesPage({ searchParams }: Props) {
           <TableBody>
             {services.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                <TableCell colSpan={vatRates ? 7 : 6} className="text-center text-muted-foreground py-8">
                   {term ? (
                     "Keine Leistungen für diesen Suchbegriff."
                   ) : (
@@ -181,6 +187,7 @@ export default async function ServicesPage({ searchParams }: Props) {
                   <TableCell>{s.category?.name ?? "—"}</TableCell>
                   <TableCell>{UNIT_LABELS[s.unit]}</TableCell>
                   <TableCell>{formatUnitPrice(s.unitPrice.toNumber())}</TableCell>
+                  {vatRates && <TableCell>{vatItemLabel(s.vatCode, vatRates[s.vatCode] ?? 0)}</TableCell>}
                   <TableCell>
                     <Badge variant={activeBadge(s.isActive).variant}>{activeBadge(s.isActive).label}</Badge>
                   </TableCell>

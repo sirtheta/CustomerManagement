@@ -9,6 +9,7 @@ import {
 import { cn, formatCurrency, formatUnitPrice } from "@/lib/utils";
 import { UNIT_LABELS } from "@/lib/units";
 import type { Unit } from "@prisma/client";
+import { vatItemLabel, type VatCode } from "@/lib/vat";
 
 export type ItemViewData = {
   id: number;
@@ -19,12 +20,21 @@ export type ItemViewData = {
   unitPrice: number;
   discountPercent?: number;
   totalAmount: number;
+  /** Both only on documents with VAT; the column appears when an item has them. */
+  vatCode?: VatCode | null;
+  vatPercent?: number | null;
 };
+
+function vatLabel(item: ItemViewData): string | null {
+  return item.vatCode ? vatItemLabel(item.vatCode, item.vatPercent ?? 0) : null;
+}
 
 export default function ItemsView({ items }: { items: ItemViewData[] }) {
   if (items.length === 0) {
     return <p className="text-center text-muted-foreground py-6">Noch keine Positionen vorhanden.</p>;
   }
+
+  const showVat = items.some((item) => item.vatCode);
 
   return (
     <>
@@ -59,6 +69,7 @@ export default function ItemsView({ items }: { items: ItemViewData[] }) {
             {(item.discountPercent ?? 0) > 0 && (
               <p className="text-xs text-muted-foreground">Rabatt: {item.discountPercent}%</p>
             )}
+            {showVat && <p className="text-xs text-muted-foreground">MWST: {vatLabel(item) ?? "—"}</p>}
           </div>
         ))}
       </div>
@@ -74,6 +85,7 @@ export default function ItemsView({ items }: { items: ItemViewData[] }) {
               <TableHead className="text-right">Menge</TableHead>
               <TableHead className="text-right">Preis</TableHead>
               <TableHead className="text-right">Rabatt</TableHead>
+              {showVat && <TableHead className="text-right">MWST</TableHead>}
               <TableHead className="text-right">Total</TableHead>
             </TableRow>
           </TableHeader>
@@ -92,6 +104,7 @@ export default function ItemsView({ items }: { items: ItemViewData[] }) {
                 <TableCell className="text-right">
                   {(item.discountPercent ?? 0) > 0 ? `${item.discountPercent}%` : "—"}
                 </TableCell>
+                {showVat && <TableCell className="text-right">{vatLabel(item) ?? "—"}</TableCell>}
                 <TableCell className="text-right font-medium">
                   {formatCurrency(item.totalAmount)}
                 </TableCell>

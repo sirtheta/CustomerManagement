@@ -15,6 +15,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn, formatCurrency, formatUnitPrice } from "@/lib/utils";
 import { UNIT_LABELS, UNIT_VALUES } from "@/lib/units";
 import { calculateInvoiceTotal, validateDiscountPercent } from "@/lib/calculations";
+import { calculateDocumentVat, VatRateMissingError, type DocumentVat, type VatCode, type VatRates } from "@/lib/vat";
+import { VatCodeSelect } from "@/components/vat-code-select";
+import { VatSummary } from "@/components/vat-summary";
 import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import type { Category, Service, Unit } from "@prisma/client";
 import {
@@ -39,6 +42,14 @@ type SerializedService = Omit<Service, "unitPrice"> & { unitPrice: number };
 
 export { itemDataSchema, type ItemData } from "@/components/items-editor-schema";
 
+/** VAT of the document being edited: rates of its service date, or those of a credit note's original. */
+export type EditorVat = {
+  rates: VatRates;
+  /** Codes to choose from; all by default. */
+  codes?: readonly VatCode[];
+  missingRateMessage?: string;
+};
+
 type Props = {
   services: SerializedService[];
   categories?: Category[];
@@ -53,9 +64,11 @@ type Props = {
   roundTo5Rappen?: boolean;
   /** Shown instead of an editable discount, e.g. the discount a credit note takes over. */
   documentDiscountLabel?: string;
+  /** Set while VAT applies: shows the code per item and the totals incl. VAT. */
+  vat?: EditorVat;
 };
 
-function emptyItem(): ItemData {
+function emptyItem(vat?: EditorVat): ItemData {
   return {
     name: "",
     description: "",
@@ -69,6 +82,7 @@ function emptyItem(): ItemData {
     isCustom: true,
     saveToCatalog: false,
     includeDescription: true,
+    ...(vat ? { vatCode: vat.codes?.[0] ?? "Normal" } : {}),
   };
 }
 
@@ -85,6 +99,7 @@ function fromService(s: SerializedService): ItemData {
     customText: "",
     categoryId: s.categoryId,
     isCustom: false,
+    vatCode: s.vatCode,
   };
 }
 
@@ -103,6 +118,7 @@ type SortableItemRowProps = {
   showDiscount: boolean;
   categories: Category[];
   unitOrder: readonly Unit[];
+  vat?: EditorVat;
 };
 
 function SortableItemRow({
@@ -120,6 +136,7 @@ function SortableItemRow({
   showDiscount,
   categories,
   unitOrder,
+  vat,
 }: SortableItemRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id });
@@ -187,7 +204,7 @@ function SortableItemRow({
           />
         </div>
       </div>
-      <div className={cn("grid grid-cols-1 gap-2", showDiscount ? "sm:grid-cols-6" : "sm:grid-cols-5")}>
+      <div className={cn("grid grid-cols-1 gap-2", vat ? "sm:grid-cols-4" : showDiscount ? "sm:grid-cols-6" : "sm:grid-cols-5")}>
         <div className="space-y-1">
           <label className="text-xs font-medium">Kategorie</label>
           <Select
@@ -281,6 +298,20 @@ function SortableItemRow({
             />
           </div>
         )}
+        {vat && (
+          <div className={cn("space-y-1", showDiscount ? "sm:col-span-2" : "sm:col-span-3")}>
+            <label className="text-xs font-medium">MWST</label>
+            <VatCodeSelect
+              size="sm"
+              className="h-8 text-sm w-full"
+              aria-label={`MWST Position ${position}`}
+              value={item.vatCode ?? "Normal"}
+              onValueChange={(vatCode) => onUpdate({ vatCode })}
+              codes={vat.codes}
+              rates={vat.rates}
+            />
+          </div>
+        )}
         <div className="space-y-1 hidden sm:block">
           <label className="text-xs font-medium">Total (CHF)</label>
           <div className="h-8 flex items-center justify-end text-sm font-semibold">
@@ -336,6 +367,7 @@ export default function ItemsEditor({
   documentDiscountPercent = 0,
   roundTo5Rappen = false,
   documentDiscountLabel,
+  vat,
 }: Props) {
   // dnd-kit numbers its screen-reader ids with a global counter, which differs between server and client.
   const dndId = useId();
@@ -391,7 +423,7 @@ export default function ItemsEditor({
   }
 
   function addCustomItem() {
-    setItems((prev) => [...prev, emptyItem()]);
+    setItems((prev) => [...prev, emptyItem(vat)]);
     setIds((prev) => [...prev, crypto.randomUUID()]);
     setAddMode(null);
   }
@@ -408,6 +440,27 @@ export default function ItemsEditor({
   } catch {
     // An item discount outside 0-100 % is rejected on save; keep the page alive until then
     total = subtotal * (1 - discountPercent / 100);
+  }
+  // Same calculation as the server, which decides rate and total on save.
+  let documentVat: DocumentVat | null = null;
+  let vatError: string | null = null;
+  if (vat) {
+    try {
+      documentVat = calculateDocumentVat(
+        items.map((item) => ({
+          quantity: Number(item.quantity),
+          unitPrice: Number(item.unitPrice),
+          discountPercent: Number(item.discountPercent) || 0,
+          vatCode: item.vatCode ?? "Normal",
+        })),
+        discountPercent,
+        vat.rates,
+        { roundTo5Rappen }
+      );
+    } catch (err) {
+      // Anything else is an item discount outside 0-100 %, as above.
+      if (err instanceof VatRateMissingError) vatError = vat.missingRateMessage ?? err.message;
+    }
   }
   const discountAmount = subtotal * (discountPercent / 100);
   const rounding = Math.round((total - (subtotal - discountAmount)) * 100) / 100;
@@ -471,13 +524,14 @@ export default function ItemsEditor({
                 showDiscount={showDiscount}
                 categories={categories}
                 unitOrder={unitOrder}
+                vat={vat}
               />
             ))}
           </SortableContext>
         </DndContext>
         {items.length > 0 && (
           <div className="text-right text-sm pt-1 border-t space-y-0.5">
-            {(discountPercent > 0 || rounding !== 0) && (
+            {(discountPercent > 0 || (!vat && rounding !== 0)) && (
               <div className="text-muted-foreground">Zwischensumme: {formatCurrency(subtotal)}</div>
             )}
             {discountPercent > 0 && (
@@ -485,10 +539,12 @@ export default function ItemsEditor({
                 {documentDiscountLabel ?? `Rabatt ${discountPercent} %`}: {formatCurrency(-discountAmount)}
               </div>
             )}
-            {rounding !== 0 && (
+            {!vat && rounding !== 0 && (
               <div className="text-muted-foreground">Rundung: {formatCurrency(rounding)}</div>
             )}
-            <div className="font-semibold">Gesamt: {formatCurrency(total)}</div>
+            {documentVat && <VatSummary vat={documentVat} />}
+            {vatError && <p className="text-destructive" role="alert">{vatError}</p>}
+            {!vat && <div className="font-semibold">Gesamt: {formatCurrency(total)}</div>}
           </div>
         )}
       </div>

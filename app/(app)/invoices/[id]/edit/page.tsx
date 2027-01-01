@@ -1,8 +1,10 @@
 import prisma from "@/lib/prisma";
+import { vatContextOf } from "@/lib/vat-document";
 import { firstProfileLabel } from "@/lib/sender-profile";
 import { loadUnitOrder } from "@/lib/unit-usage";
 import { selectableCustomersWhere } from "@/lib/customer-archive";
 import { notFound, redirect } from "next/navigation";
+import { CREDIT_VAT_CODE_ERROR, storedVatLines, vatRatesFromLines } from "@/lib/vat";
 import InvoiceForm from "../../InvoiceForm";
 import { serializeInvoiceForForm } from "@/lib/invoice-form";
 import { isEditorSession, requireSession } from "@/lib/permissions";
@@ -45,9 +47,18 @@ export default async function EditInvoicePage({ params, searchParams }: Props) {
   const original = invoice.creditNoteForId !== null
     ? await prisma.invoice.findUnique({
         where: { id: invoice.creditNoteForId },
-        select: { id: true, documentNumber: true },
+        select: { id: true, documentNumber: true, vatNumber: true, vatLines: true },
       })
     : null;
+  // A credit note only offers the codes and rates printed on its original.
+  const creditLines = original?.vatNumber ? storedVatLines(original.vatLines) : null;
+  const creditVat = creditLines
+    ? {
+        rates: vatRatesFromLines(creditLines),
+        codes: creditLines.map((line) => line.vatCode),
+        missingRateMessage: CREDIT_VAT_CODE_ERROR,
+      }
+    : undefined;
   const serializedInvoice = serializeInvoiceForForm(invoice);
 
   return (
@@ -58,9 +69,11 @@ export default async function EditInvoicePage({ params, searchParams }: Props) {
       defaultPaymentTermDays={settings?.defaultPaymentTermDays ?? 30}
       from={parseFrom(from) ?? undefined}
         categories={categories}
-      creditNoteFor={original ?? undefined}
+      creditNoteFor={original ? { id: original.id, documentNumber: original.documentNumber } : undefined}
+      creditVat={creditVat}
       unitOrder={unitOrder}
       roundTo5Rappen={settings?.roundTotalTo5Rappen ?? false}
+      vatEnabled={vatContextOf(settings) !== null}
       firstSenderLabel={firstProfileLabel(settings?.companyInfo.companyName)}
       senderProfiles={senderProfiles}
     />

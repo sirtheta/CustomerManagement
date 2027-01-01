@@ -181,6 +181,7 @@ describe("QRBill data preparation", () => {
         vatNumber: null,
         serviceFrom: null,
         serviceTo: null,
+        vatLines: [],
         date: new Date(),
         dueDate: new Date(Date.now() + 30 * 86_400_000),
         version: 1,

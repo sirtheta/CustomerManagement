@@ -158,4 +158,32 @@ describe("generateReminderPdf", () => {
     expect(pageText[0]).not.toContain("Verzugszins");
     expect(pageText[0]).toContain("Offener Betrag");
   });
+
+  describe("VAT contained in the fee", () => {
+    const line = (vatCode: string, percent: number) => ({
+      vatCode, vatPercent: { toNumber: () => percent }, netAmount: { toNumber: () => 100 }, vatAmount: { toNumber: () => percent },
+    });
+    const textWith = async (vatLines: unknown[], vatNumber: string | null = "CHE-123.456.789") => {
+      const withVat = { ...(invoice as object), vatNumber, vatLines, serviceFrom: null, serviceTo: null } as never;
+      return (await extractText(await generateReminderPdf(withVat, settings, charges(2)))).pageText;
+    };
+
+    it("names the rate of the invoice and the VAT number, total and QR amount unchanged", async () => {
+      const [first, slip] = await textWith([line("Reduced", 2.6)]);
+      expect(first).toContain("Mahngebühr (inkl. 2.6 % MWST)");
+      expect(first).toContain("CHE-123.456.789 MWST");
+      expect(first).toMatch(/1['’]020\.00/);
+      expect(first).toMatch(/Verzugszins \(5 % p\. a\., 73 Tage\)/);
+      expect(slip).toMatch(/1\s020\.00/);
+    });
+
+    it("uses the normal rate for several rates", async () => {
+      expect((await textWith([line("Reduced", 2.6), line("Lodging", 3.8)]))[0]).toContain("Mahngebühr (inkl. 8.1 % MWST)");
+    });
+
+    it("says nothing for exempt items or an invoice without VAT", async () => {
+      expect((await textWith([line("Exempt", 0)]))[0]).not.toContain("MWST");
+      expect((await textWith([], null))[0]).not.toContain("MWST");
+    });
+  });
 });

@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { vatContextOf } from "@/lib/vat-document";
 import { firstProfileLabel } from "@/lib/sender-profile";
 import { loadUnitOrder } from "@/lib/unit-usage";
 import { selectableCustomersWhere } from "@/lib/customer-archive";
@@ -41,6 +42,7 @@ export default async function NewQuotePage({ searchParams }: Props) {
         categories={categories}
       unitOrder={unitOrder}
       roundTo5Rappen={settings?.roundTotalTo5Rappen ?? false}
+      vatEnabled={vatContextOf(settings) !== null}
       defaultClosingText={resolveTheme(settings?.pdfTheme).quoteClosingText}
       firstSenderLabel={firstProfileLabel(settings?.companyInfo.companyName)}
       senderProfiles={senderProfiles.filter((p) => p.isActive)}

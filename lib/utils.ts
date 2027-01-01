@@ -40,6 +40,12 @@ export function formatDate(date: Date | string, locale = "de-CH") {
   }).format(new Date(date));
 }
 
+/** "01.11.2026 – 30.11.2026", or a single day. */
+export function formatServicePeriod(from: Date | null, to: Date, locale = "de-CH") {
+  const end = formatDate(to, locale);
+  return from && from.getTime() !== to.getTime() ? `${formatDate(from, locale)} – ${end}` : end;
+}
+
 export function formatTime(date: Date | string, locale = "de-CH") {
   return new Intl.DateTimeFormat(locale, {
     hour: "2-digit",

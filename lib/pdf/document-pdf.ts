@@ -10,6 +10,7 @@ import { applyFonts } from "@/lib/pdf/fonts";
 import { Prisma } from "@prisma/client";
 import type { Customer, Unit } from "@prisma/client";
 import { splitTotals } from "@/lib/calculations";
+import { vatItemLabel, vatLineText, type VatCode, type VatLine } from "@/lib/vat";
 import { UNIT_PDF_LABELS } from "@/lib/units";
 import { UNIT_PRICE_MAX_DECIMALS } from "@/lib/utils";
 import { billingRecipient, customerRecipient, type BillingFields } from "@/lib/customer-billing";
@@ -76,6 +77,8 @@ export type RenderDoc = {
   amountLines?: { label: string; amount: number }[];
   /** Reminder only: one line printed under the document details, e.g. the days overdue. */
   overdueNote?: string;
+  /** Only documents with VAT: number in the sender, service period, rate per item and totals per rate. */
+  vat?: { number: string; lines: VatLine[]; serviceFrom: Date | null; serviceTo: Date | null };
 };
 
 // Accepts both Prisma Decimal (real documents) and plain numbers (preview samples).
@@ -89,6 +92,8 @@ export type RenderItem = {
   unitPrice: Numeric;
   totalAmount: Numeric;
   discountPercent?: Numeric;
+  vatCode?: VatCode | null;
+  vatPercent?: Numeric | null;
 };
 
 export type CompanyInfoForPdf = {
@@ -129,6 +134,38 @@ function clean(s: string | null | undefined): string {
 }
 
 /**
+ * Rows above the gross total of a document with VAT, from the stored lines only: the discount is
+ * what separates the items from the net, the rounding what separates net plus tax from the total.
+ */
+function vatTotalRows(
+  lines: VatLine[],
+  subtotal: number,
+  discountPercent: number,
+  totalAmount: number,
+  locale: string
+): [label: string, amount: string | null][] {
+  const chf = (rappen: number) => `CHF ${fmt(rappen / 100, locale)}`;
+  const net = lines.reduce((sum, line) => sum + line.netRappen, 0);
+  const tax = lines.reduce((sum, line) => sum + line.vatRappen, 0);
+  const subtotalRappen = Math.round(subtotal * 100);
+  const rounding = Math.round(totalAmount * 100) - net - tax;
+
+  const rows: [string, string | null][] = [];
+  if (discountPercent > 0) {
+    rows.push(["Zwischensumme", chf(subtotalRappen)]);
+    // Negative on a credit note; the line already reads as a deduction.
+    rows.push([`Rabatt (${fmt(discountPercent, locale)} %)`, `- ${chf(Math.abs(subtotalRappen - net))}`]);
+  }
+  rows.push(["Total exkl. MWST", chf(net)]);
+  for (const line of lines) {
+    const { text, taxed } = vatLineText(line, (amount) => `CHF ${fmt(amount, locale)}`);
+    rows.push([text, taxed ? chf(line.vatRappen) : null]);
+  }
+  if (rounding !== 0) rows.push(["Rundung", `${rounding < 0 ? "- " : ""}${chf(Math.abs(rounding))}`]);
+  return rows;
+}
+
+/**
  * Render an invoice or quote PDF. `theme` is the resolved styling layer; pass
  * DEFAULT_THEME for the legacy look. The Swiss QR bill (doc.qr) is never themed.
  */
@@ -151,13 +188,11 @@ export async function generateDocumentPdf(
   const LINE_HEIGHT = BASE + 2;
   const TABLE_ROW_H = BASE * 2;
   const ACCENT = theme.accentColor;
-  const COL_W = {
-    desc: CONTENT_W - 300,
-    qty: 65,
-    unit: 55,
-    price: 90,
-    total: 90,
-  };
+  const showVatColumn = doc.vat !== undefined && doc.kind !== "reminder";
+  // The rate takes most of its width from the other number columns, the rest from the description.
+  const COL_W = showVatColumn
+    ? { desc: CONTENT_W - 330, qty: 55, unit: 50, price: 90, vat: 45, total: 90 }
+    : { desc: CONTENT_W - 300, qty: 65, unit: 55, price: 90, vat: 0, total: 90 };
 
   // Pre-convert logo to PNG/JPEG before entering the sync PDFDocument callback.
   // pdfkit only supports PNG and JPEG; sharp handles BMP, TIFF, WebP, etc.
@@ -212,9 +247,13 @@ export async function generateDocumentPdf(
     const customer = doc.customer;
     let y = MARGIN;
 
+    const vatNumberLine = doc.vat ? `${doc.vat.number} MWST` : null;
     const companyLines = [
       company.companyName,
+      // Mandatory on a document with VAT, so it must not be among the lines left out above a window.
+      company.companyName ? vatNumberLine : null,
       company.companyHolderName,
+      company.companyName ? null : vatNumberLine,
       formatStreetLine(company.companyStreet, company.companyHouseNumber),
       formatCityLine(company.companyZip, company.companyCity),
       foreignCountryLine(company.companyCountry),
@@ -319,6 +358,12 @@ export async function generateDocumentPdf(
     ];
     if (customer.customerNumber != null) detailRows.push(["Kunden-Nr.:", String(customer.customerNumber)]);
     if (doc.dueDate !== null) detailRows.push([doc.dueLabel, fmtDate(doc.dueDate, locale)]);
+    if (doc.vat?.serviceTo) {
+      const { serviceFrom, serviceTo } = doc.vat;
+      const from = serviceFrom && fmtDate(serviceFrom, locale);
+      const to = fmtDate(serviceTo, locale);
+      detailRows.push(["Leistung:", from && from !== to ? `${from} – ${to}` : to]);
+    }
     if (doc.referenceLine) detailRows.push(["Bezug:", doc.referenceLine]);
     detailRows.forEach(([label, value]) => {
       pdf.font(BOLD).text(label, MARGIN, y);
@@ -390,6 +435,8 @@ export async function generateDocumentPdf(
       x += COL_W.unit;
       pdf.text("Preis/Einheit", x, y, { width: COL_W.price, align: "right" });
       x += COL_W.price;
+      if (showVatColumn) pdf.text("MWST", x, y, { width: COL_W.vat, align: "right" });
+      x += COL_W.vat;
       pdf.text("Total", x, y, { width: COL_W.total, align: "right" });
       y += TABLE_ROW_H;
       if (theme.tableHeaderFill) {
@@ -443,6 +490,10 @@ export async function generateDocumentPdf(
           align: "right",
         });
         x += COL_W.price;
+        if (showVatColumn && item.vatCode) {
+          pdf.text(vatItemLabel(item.vatCode, Number(item.vatPercent ?? 0)), x, y, { width: COL_W.vat, align: "right" });
+        }
+        x += COL_W.vat;
         pdf.text(`CHF ${fmt(Number(item.totalAmount), locale)}`, x, y, {
           width: COL_W.total,
           align: "right",
@@ -452,14 +503,28 @@ export async function generateDocumentPdf(
       }
 
       // ── Totals ───────────────────────────────────────────────────────────
+      const subtotal = doc.items.reduce((sum, item) => sum + Number(item.totalAmount), 0);
+      const invoiceDiscount = Number(doc.discountPercent ?? 0);
+      const vatRows = doc.vat ? vatTotalRows(doc.vat.lines, subtotal, invoiceDiscount, doc.totalAmount, locale) : null;
+      // One row per rate: the space reserved below the table is not enough for them.
+      if (vatRows && y + 13 + vatRows.length * (LINE_HEIGHT + 4) + 2 + TOTAL + 7 > PAGE_H - MARGIN) {
+        pdf.addPage();
+        y = MARGIN;
+      }
       y += 5;
       rule(y, 0.5);
       y += 8;
 
-      const subtotal = doc.items.reduce((sum, item) => sum + Number(item.totalAmount), 0);
-      const invoiceDiscount = Number(doc.discountPercent ?? 0);
       const { discountAmount, rounding } = splitTotals(subtotal, invoiceDiscount, doc.totalAmount);
-      if (invoiceDiscount > 0 || rounding !== 0) {
+      if (vatRows) {
+        pdf.font(FONT).fontSize(BASE).fillColor(TEXT_COLOR);
+        for (const [label, amount] of vatRows) {
+          pdf.text(label, MARGIN, y);
+          if (amount) pdf.text(amount, MARGIN, y, { width: CONTENT_W, align: "right" });
+          y += LINE_HEIGHT + 4;
+        }
+        y += 2;
+      } else if (invoiceDiscount > 0 || rounding !== 0) {
         pdf.font(FONT).fontSize(BASE).fillColor(TEXT_COLOR);
         pdf.text("Zwischensumme", MARGIN, y);
         pdf.text(`CHF ${fmt(subtotal, locale)}`, MARGIN, y, { width: CONTENT_W, align: "right" });
@@ -485,7 +550,7 @@ export async function generateDocumentPdf(
       }
 
       pdf.font(BOLD).fontSize(TOTAL).fillColor(TEXT_COLOR);
-      pdf.text("Gesamtbetrag", MARGIN, y);
+      pdf.text(vatRows ? "Gesamtbetrag inkl. MWST" : "Gesamtbetrag", MARGIN, y);
       pdf.text(`CHF ${fmt(doc.totalAmount, locale)}`, MARGIN, y, {
         width: CONTENT_W,
         align: "right",

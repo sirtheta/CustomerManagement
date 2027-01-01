@@ -8,7 +8,9 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useActionToast } from "@/hooks/use-action-toast";
 import { formatCurrency, formatUnitPrice } from "@/lib/utils";
-import { billingTotal, buildBillingLines, type BillableService } from "@/lib/work-billing";
+import { VatSummary } from "@/components/vat-summary";
+import { VatRateMissingError, vatRatesOn, type DocumentVat } from "@/lib/vat";
+import { billingTotal, billingVat, buildBillingLines, type BillableService } from "@/lib/work-billing";
 import { formatQuantity } from "@/lib/work-entries";
 import { UNIT_SHORT_LABELS } from "@/lib/units";
 import { deleteWorkEntry } from "../../actions";
@@ -29,6 +31,7 @@ type Props = {
   customerId: number;
   canBill: boolean;
   roundTo5Rappen: boolean;
+  vatEnabled: boolean;
   services: Record<number, BillableService>;
   entries: Entry[];
 };
@@ -38,7 +41,7 @@ function formatDay(value: string) {
   return `${day}.${month}.${year}`;
 }
 
-export default function BillForm({ customerId, canBill, roundTo5Rappen, services, entries }: Props) {
+export default function BillForm({ customerId, canBill, roundTo5Rappen, vatEnabled, services, entries }: Props) {
   const [selected, setSelected] = useState<Set<number>>(() => new Set(entries.map((e) => e.id)));
   const [state, formAction, isPending] = useActionState(createInvoiceFromEntries.bind(null, customerId), {});
   // A successful billing redirects, so only errors arrive here; they are shown inline below the button.
@@ -46,7 +49,18 @@ export default function BillForm({ customerId, canBill, roundTo5Rappen, services
 
   const chosen = useMemo(() => entries.filter((e) => selected.has(e.id)), [entries, selected]);
   const lines = useMemo(() => buildBillingLines(chosen, services), [chosen, services]);
-  const total = billingTotal(lines, { roundTo5Rappen });
+  let vat: DocumentVat | null = null;
+  let vatError: string | null = null;
+  if (vatEnabled && chosen.length > 0) {
+    try {
+      // Entries are sorted by date: the last day worked decides the rate, as on the server.
+      vat = billingVat(lines, vatRatesOn(chosen[chosen.length - 1].date), { roundTo5Rappen });
+    } catch (err) {
+      if (!(err instanceof VatRateMissingError)) throw err;
+      vatError = err.message;
+    }
+  }
+  const total = vat ? vat.totalRappen / 100 : billingTotal(lines, { roundTo5Rappen });
 
   function toggle(id: number, on: boolean) {
     setSelected((prev) => {
@@ -203,15 +217,17 @@ export default function BillForm({ customerId, canBill, roundTo5Rappen, services
                     <TableCell className="text-right">{formatCurrency(l.totalAmount)}</TableCell>
                   </TableRow>
                 ))}
-                <TableRow>
+                {!vat && <TableRow>
                   <TableCell colSpan={3} className="text-right font-semibold">
                     Total{roundTo5Rappen ? " (auf 5 Rappen gerundet)" : ""}
                   </TableCell>
                   <TableCell className="text-right font-semibold">{formatCurrency(total)}</TableCell>
-                </TableRow>
+                </TableRow>}
               </TableBody>
             </Table>
           </div>
+          {vat && <div className="space-y-0.5 text-right text-sm"><VatSummary vat={vat} /></div>}
+          {vatError && <p className="text-sm text-destructive" role="alert">{vatError}</p>}
           </>
         )}
       </section>

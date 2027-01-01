@@ -6,6 +6,7 @@ import { EditorOnlyNotice } from "@/components/editor-only-notice";
 import { customerDisplayName } from "@/lib/customer-display";
 import { CUSTOMER_ARCHIVED_ERROR } from "@/lib/customer-archive";
 import { loadTotalOptions } from "@/lib/total-options";
+import { loadVatContext } from "@/lib/vat-document";
 import type { BillableService } from "@/lib/work-billing";
 import BillForm from "./BillForm";
 import { BackLink } from "@/components/back-link";
@@ -29,10 +30,10 @@ export default async function BillPage({ params }: { params: Promise<{ customerI
   const services: Record<number, BillableService> = Object.fromEntries(
     serviceRows.map((s) => [
       s.id,
-      { name: s.name, description: s.description, unit: s.unit, unitPrice: Number(s.unitPrice), categoryId: s.categoryId },
+      { name: s.name, description: s.description, unit: s.unit, unitPrice: Number(s.unitPrice), categoryId: s.categoryId, vatCode: s.vatCode },
     ])
   );
-  const { roundTo5Rappen } = await loadTotalOptions();
+  const [{ roundTo5Rappen }, vatContext] = await Promise.all([loadTotalOptions(), loadVatContext()]);
 
   return (
     <div className="space-y-4">
@@ -51,6 +52,7 @@ export default async function BillPage({ params }: { params: Promise<{ customerI
           customerId={customerId}
           canBill={!customer.archivedAt}
           roundTo5Rappen={roundTo5Rappen ?? false}
+          vatEnabled={vatContext !== null}
           services={services}
           entries={entries.map((e) => ({
             id: e.id,

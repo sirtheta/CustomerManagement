@@ -13,8 +13,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
+import { formatCurrency, formatDate, formatServicePeriod, formatTime } from "@/lib/utils";
 import ItemsView from "@/components/items-view";
+import { VatSummary } from "@/components/vat-summary";
+import { storedDocumentVat } from "@/lib/vat";
 import QuoteStatusSelect from "../QuoteStatusSelect";
 import DeleteQuoteButton from "../DeleteQuoteButton";
 import ConvertToInvoiceButton from "../ConvertToInvoiceButton";
@@ -51,6 +53,7 @@ export default async function QuoteDetailPage({ params, searchParams }: Props) {
         customer: true,
         senderProfile: { select: { name: true, companyName: true } },
         items: true,
+        vatLines: true,
         sentLogs: { orderBy: { sentAt: "desc" } },
         invoices: { select: { id: true, documentNumber: true }, orderBy: { id: "asc" } },
       },
@@ -125,6 +128,12 @@ export default async function QuoteDetailPage({ params, searchParams }: Props) {
                 {formatCurrency(quote.totalAmount.toNumber())}
               </span>
             </div>
+            {quote.serviceTo && (
+              <div>
+                <span className="text-muted-foreground">Leistung:</span>{" "}
+                {formatServicePeriod(quote.serviceFrom, quote.serviceTo)}
+              </div>
+            )}
             {quote.senderProfile && (
               <div>
                 <span className="text-muted-foreground">Absender:</span> {quote.senderProfile.name}
@@ -161,6 +170,8 @@ export default async function QuoteDetailPage({ params, searchParams }: Props) {
               unitPrice: item.unitPrice.toNumber(),
               totalAmount: item.totalAmount.toNumber(),
               discountPercent: item.discountPercent.toNumber(),
+              vatCode: item.vatCode,
+              vatPercent: item.vatPercent?.toNumber() ?? null,
             }))}
           />
           <div className="flex justify-end mt-3">
@@ -168,7 +179,11 @@ export default async function QuoteDetailPage({ params, searchParams }: Props) {
               {quote.discountPercent.toNumber() > 0 && (
                 <p className="text-muted-foreground">Gesamtrabatt: {quote.discountPercent.toNumber()}%</p>
               )}
-              <p className="font-semibold">Total: {formatCurrency(quote.totalAmount.toNumber())}</p>
+              {quote.vatNumber ? (
+                <VatSummary vat={storedDocumentVat(quote.vatLines, quote.totalAmount)} />
+              ) : (
+                <p className="font-semibold">Total: {formatCurrency(quote.totalAmount.toNumber())}</p>
+              )}
             </div>
           </div>
         </CardContent>

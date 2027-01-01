@@ -5,6 +5,8 @@ import { isEditorSession, requireSession } from "@/lib/permissions";
 import { EditorOnlyNotice } from "@/components/editor-only-notice";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import TemplateEditForm from "./TemplateEditForm";
+import { vatRatesOn } from "@/lib/vat";
+import { loadVatContext } from "@/lib/vat-document";
 import type { ItemData } from "@/components/items-editor-schema";
 
 type Props = {
@@ -16,7 +18,7 @@ export default async function TemplateEditPage({ params }: Props) {
   const { id } = await params;
   const templateId = parseInt(id, 10);
 
-    const [template, services, categories, unitOrder] = await Promise.all([
+    const [template, services, categories, unitOrder, vatContext] = await Promise.all([
     prisma.invoiceTemplate.findUnique({
       where: { id: templateId },
       include: { items: { orderBy: { id: "asc" } } },
@@ -26,6 +28,7 @@ export default async function TemplateEditPage({ params }: Props) {
     ),
       prisma.category.findMany({ orderBy: { name: "asc" } }),
     loadUnitOrder(prisma),
+    loadVatContext(),
   ]);
 
   if (!template) notFound();
@@ -40,6 +43,7 @@ export default async function TemplateEditPage({ params }: Props) {
     totalAmount: Number(item.unitPrice) * Number(item.quantity),
     customText: "",
     categoryId: item.categoryId,
+    vatCode: item.vatCode,
   }));
 
   return (
@@ -58,6 +62,7 @@ export default async function TemplateEditPage({ params }: Props) {
         services={services}
           categories={categories}
         unitOrder={unitOrder}
+        vat={vatContext ? { rates: vatRatesOn(new Date()) } : undefined}
       />
     </div>
   );

@@ -24,6 +24,7 @@ export async function GET(
       include: {
         customer: true,
         senderProfile: true,
+        vatLines: true,
         items: { orderBy: { id: "asc" } },
         creditNoteFor: { select: { documentNumber: true } },
       },

@@ -2,6 +2,7 @@ import type { ApplicationSettings, CompanyInformation } from "@prisma/client";
 import { buildQrBillData } from "@/lib/pdf/qrbill-helpers";
 import { generateDocumentPdf, type RenderDoc } from "@/lib/pdf/document-pdf";
 import type { InvoiceWithDetails } from "@/lib/pdf/invoice-pdf";
+import { feeVatPercent, storedVatLines, vatDateOf } from "@/lib/vat";
 import { applySenderProfile } from "@/lib/sender-profile";
 import { reminderTitle, type ReminderCharges } from "@/lib/reminder-charges";
 
@@ -38,7 +39,18 @@ export async function generateReminderPdf(
     if (creditedRappen > 0) amountLines.push({ label: "Gutschrift", amount: -creditedRappen / 100 });
   }
   amountLines.push({ label: "Offener Betrag", amount: charges.openRappen / 100 });
-  if (charges.feeRappen > 0) amountLines.push({ label: "Mahngebühr", amount: charges.feeRappen / 100 });
+  // The fee is part of the consideration, so it contains the tax of the invoice (MWST-Info 07 no. 1.1).
+  // The customer pays the same amount; naming rate and number is enough. Interest carries no tax.
+  const feePercent =
+    charges.feeRappen > 0 && invoice.vatNumber
+      ? feeVatPercent(storedVatLines(invoice.vatLines), vatDateOf(invoice))
+      : null;
+  if (charges.feeRappen > 0) {
+    amountLines.push({
+      label: feePercent === null ? "Mahngebühr" : `Mahngebühr (inkl. ${feePercent} % MWST)`,
+      amount: charges.feeRappen / 100,
+    });
+  }
   if (charges.interestRappen > 0) {
     amountLines.push({
       label: `Verzugszins (${charges.interestPercent} % p. a., ${charges.overdueDays} Tage)`,
@@ -68,6 +80,10 @@ export async function generateReminderPdf(
     customer: invoice.customer,
     items: [],
     amountLines,
+    vat:
+      feePercent === null
+        ? undefined
+        : { number: invoice.vatNumber!, lines: [], serviceFrom: null, serviceTo: null },
     qr: buildQrBillData({
       invoice: { documentNumber: invoice.documentNumber, totalAmount: total },
       company: { ...company, useHolderNameOnQR: settings.useHolderNameOnQR },

@@ -145,6 +145,10 @@ export function calculateDocumentVat(
   return { lines, netRappen, vatRappen, roundingRappen: totalRappen - grossRappen, totalRappen };
 }
 
+/** An item of a credit note has a code its original does not have. */
+export const CREDIT_VAT_CODE_ERROR =
+  "Diese Position hat einen MWST-Satz, der auf der Rechnung nicht vorkommt.";
+
 export type StoredVat = { vatNumber: string; lines: VatLine[] } | null;
 
 /**
@@ -195,6 +199,30 @@ export function storedVatLines(rows: StoredVatLine[]): VatLine[] {
       vatRappen: toRappen(row.vatAmount),
     }))
     .sort((a, b) => VAT_CODES.indexOf(a.vatCode) - VAT_CODES.indexOf(b.vatCode));
+}
+
+/** What a document with VAT shows, from the stored values only. The rounding is what remains. */
+export function storedDocumentVat(rows: StoredVatLine[], totalAmount: Decimalish): DocumentVat {
+  const lines = storedVatLines(rows);
+  const netRappen = lines.reduce((sum, line) => sum + line.netRappen, 0);
+  const vatRappen = lines.reduce((sum, line) => sum + line.vatRappen, 0);
+  const totalRappen = toRappen(totalAmount);
+  return { lines, netRappen, vatRappen, roundingRappen: totalRappen - netRappen - vatRappen, totalRappen };
+}
+
+/** Rate next to an item: "8.1 %", "befreit" or "ausgen.". */
+export function vatItemLabel(code: VatCode, percent: number): string {
+  if (code === "ZeroRated") return "befreit";
+  if (code === "Exempt") return "ausgen.";
+  return `${percent} %`;
+}
+
+/** Text of a VAT line in the totals; `taxed` is false for codes that print no tax amount. */
+export function vatLineText(line: VatLine, formatAmount: (amount: number) => string): { text: string; taxed: boolean } {
+  const net = formatAmount(line.netRappen / 100);
+  if (line.vatCode === "ZeroRated") return { text: `davon steuerbefreit: ${net}`, taxed: false };
+  if (line.vatCode === "Exempt") return { text: `davon von der MWST ausgenommen: ${net}`, taxed: false };
+  return { text: `${line.vatPercent} % MWST von ${net}`, taxed: true };
 }
 
 /** Counterpart of `storedVatLines`: the columns of a `DocumentVatLine`. */

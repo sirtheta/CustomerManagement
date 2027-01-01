@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/select";
 import { createService, updateService, type ServiceFormState } from "./actions";
 import { UNIT_LABELS, UNIT_VALUES } from "@/lib/units";
+import { VatCodeSelect } from "@/components/vat-code-select";
+import type { VatRates } from "@/lib/vat";
 import type { Category, Service, Unit } from "@prisma/client";
 
 type SerializedService = Omit<Service, "unitPrice"> & { unitPrice: number };
@@ -24,6 +26,8 @@ type Props = {
   categories: Category[];
   /** Units in dropdown order (most used first); defaults to the fixed order. */
   unitOrder?: readonly Unit[];
+  /** Today's rates while VAT is on; without them the field is hidden and the stored code stays. */
+  vatRates?: VatRates;
 };
 
 function FieldError({ id, message }: { id: string; message?: string }) {
@@ -35,7 +39,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
-export default function ServiceForm({ service, categories, unitOrder = UNIT_VALUES }: Props) {
+export default function ServiceForm({ service, categories, unitOrder = UNIT_VALUES, vatRates }: Props) {
   const action = service
     ? updateService.bind(null, service.id)
     : createService;
@@ -137,6 +141,14 @@ export default function ServiceForm({ service, categories, unitOrder = UNIT_VALU
                 <FieldError id="unitPrice-error" message={fe.unitPrice} />
               </div>
             </div>
+
+            {vatRates && (
+              <div className="space-y-1.5">
+                <Label htmlFor="vatCode">MWST</Label>
+                <VatCodeSelect id="vatCode" name="vatCode" defaultValue={service?.vatCode ?? "Normal"} rates={vatRates} />
+                <p className="text-xs text-muted-foreground">Der Preis oben versteht sich ohne MWST.</p>
+              </div>
+            )}
 
             {categories.length === 0 ? (
               <div className="space-y-1.5">

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import ItemsEditor, { type ItemData } from "@/components/items-editor";
+import ItemsEditor, { type EditorVat, type ItemData } from "@/components/items-editor";
 import { updateTemplate } from "../actions";
 import { useActionToast, type ActionState } from "@/hooks/use-action-toast";
 import Link from "next/link";
@@ -22,9 +22,11 @@ type Props = {
   services: SerializedService[];
   categories: Category[];
   unitOrder?: readonly Unit[];
+  /** Today's rates while VAT is on, for the preview; the invoice gets those of its own date. */
+  vat?: EditorVat;
 };
 
-export default function TemplateEditForm({ templateId, name, topic, initialItems, services, categories, unitOrder }: Props) {
+export default function TemplateEditForm({ templateId, name, topic, initialItems, services, categories, unitOrder, vat }: Props) {
   const action = updateTemplate.bind(null, templateId);
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(action, {});
   useActionToast(state, "Vorlage gespeichert", { toastErrors: false });
@@ -47,7 +49,7 @@ export default function TemplateEditForm({ templateId, name, topic, initialItems
         </CardContent>
       </Card>
 
-      <ItemsEditor services={services} categories={categories} initialItems={initialItems} unitOrder={unitOrder} />
+      <ItemsEditor services={services} categories={categories} initialItems={initialItems} unitOrder={unitOrder} vat={vat} />
 
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={isPending}>
