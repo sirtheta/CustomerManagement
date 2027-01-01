@@ -31,10 +31,10 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@fontsource/lato": "^5.3.0",
-    "@fontsource/lora": "^5.3.0",
-    "@fontsource/montserrat": "^5.3.0",
-    "@fontsource/roboto": "^5.3.0",
+    "@fontsource/lato": "^5.3.1",
+    "@fontsource/lora": "^5.3.1",
+    "@fontsource/montserrat": "^5.3.1",
+    "@fontsource/roboto": "^5.3.1",
     "@prisma/adapter-better-sqlite3": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@types/pdfkit": "^0.17.7",
@@ -45,11 +45,11 @@
     "fast-xml-parser": "^5.12.1",
     "fflate": "^0.8.3",
     "lucide-react": "^1.96.0",
-    "next": "16.5.0",
+    "next": "16.5.3",
     "next-auth": "^5.0.0-beta.32",
     "next-themes": "^0.4.6",
     "node-cron": "^4.6.0",
-    "nodemailer": "^8.0.11",
+    "nodemailer": "^11.4.1",
     "otplib": "^13.6.0",
     "pdfkit": "^0.21.0",
     "pino": "^10.4.0",
@@ -74,14 +74,12 @@
     "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26",
-    "@types/node-cron": "^4.6.0",
-    "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "^5.1.0",
     "eslint": "^10",
-    "eslint-config-next": "16.5.0",
+    "eslint-config-next": "16.5.3",
     "jsdom": "^31.3.0",
     "node-addon-api": "^8.9.0",
     "node-gyp": "^13.2.0",
@@ -101,5 +99,13 @@
     "sharp@0.34.5": true,
     "prisma@7.9.1": true,
     "unrs-resolver@1.12.2": true
+  },
+  "overrides": {
+    "next-auth": {
+      "nodemailer": "$nodemailer"
+    },
+    "@auth/core": {
+      "nodemailer": "$nodemailer"
+    }
   }
 }
