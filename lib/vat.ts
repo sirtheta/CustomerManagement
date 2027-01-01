@@ -1,3 +1,11 @@
+import {
+  calculateInvoiceTotal,
+  calculateItemTotal,
+  roundTo5Rappen,
+  toRappen,
+  type DiscountedItem,
+  type TotalOptions,
+} from "@/lib/calculations";
 import { swissDateString } from "@/lib/date";
 
 /**
@@ -66,4 +74,78 @@ export function vatRatesOn(date: Date | string): VatRates {
     if (percent !== null) rates[code] = percent;
   }
   return rates;
+}
+
+/** 8.1 to 81: whole per mille, so the tax is computed on integers. */
+function perMille(percent: number): number {
+  return Math.round(percent * 10);
+}
+
+/** Tax on a net amount, rounded to whole Rappen, mirrored for negative amounts. */
+function taxOnNet(netRappen: number, percent: number): number {
+  const tax = Math.round((Math.abs(netRappen) * perMille(percent)) / 1000);
+  return netRappen < 0 && tax !== 0 ? -tax : tax;
+}
+
+export type VatItem = DiscountedItem & { vatCode: VatCode };
+
+export type VatLine = { vatCode: VatCode; vatPercent: number; netRappen: number; vatRappen: number };
+
+export type DocumentVat = {
+  /** One line per used code, in the order of `VAT_CODES`. */
+  lines: VatLine[];
+  /** Items after all discounts, without tax. */
+  netRappen: number;
+  vatRappen: number;
+  /** 5-Rappen rounding of the gross total; not part of any tax line. */
+  roundingRappen: number;
+  totalRappen: number;
+};
+
+/**
+ * Totals of a document with VAT. Items are net; the document discount is spread over the codes by
+ * their share, the remainder goes to the largest group so the nets add up exactly. Grouped by code,
+ * not by rate: zero-rated and exempt are both 0 % but must stay apart. Credit notes are calculated
+ * with positive amounts and mirrored afterwards, like everywhere else.
+ */
+export function calculateDocumentVat(
+  items: VatItem[],
+  discountPercent: number,
+  rates: VatRates,
+  options: TotalOptions = {}
+): DocumentVat {
+  const weights = new Map<VatCode, number>();
+  for (const item of items) {
+    weights.set(item.vatCode, (weights.get(item.vatCode) ?? 0) + toRappen(calculateItemTotal(item)));
+  }
+  const codes = VAT_CODES.filter((code) => weights.has(code));
+  const weightSum = codes.reduce((sum, code) => sum + weights.get(code)!, 0);
+  const netRappen = toRappen(calculateInvoiceTotal(items, discountPercent));
+
+  const nets = codes.map((code) =>
+    weightSum === 0 ? 0 : Math.round((netRappen * weights.get(code)!) / weightSum)
+  );
+  if (codes.length > 0) {
+    let largest = 0;
+    codes.forEach((code, i) => {
+      if (Math.abs(weights.get(code)!) > Math.abs(weights.get(codes[largest])!)) largest = i;
+    });
+    nets[largest] += netRappen - nets.reduce((sum, n) => sum + n, 0);
+  }
+
+  const lines = codes.map((vatCode, i): VatLine => {
+    const vatPercent = rates[vatCode];
+    if (vatPercent === undefined) throw new VatRateMissingError(vatCode);
+    return { vatCode, vatPercent, netRappen: nets[i], vatRappen: taxOnNet(nets[i], vatPercent) };
+  });
+
+  const vatRappen = lines.reduce((sum, line) => sum + line.vatRappen, 0);
+  const grossRappen = netRappen + vatRappen;
+  const totalRappen = options.roundTo5Rappen ? toRappen(roundTo5Rappen(grossRappen / 100)) : grossRappen;
+  return { lines, netRappen, vatRappen, roundingRappen: totalRappen - grossRappen, totalRappen };
+}
+
+/** The rates printed on a document: a credit note uses those of its original, never today's. */
+export function vatRatesFromLines(lines: { vatCode: VatCode; vatPercent: number }[]): VatRates {
+  return Object.fromEntries(lines.map((line) => [line.vatCode, line.vatPercent]));
 }
