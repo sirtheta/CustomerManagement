@@ -10,6 +10,9 @@ import { logAudit } from "@/lib/audit";
 import { ANALYTICS_CACHE_TAG } from "@/lib/cache-tags";
 import { readReceipts } from "@/lib/expense-receipts";
 import { requireModule } from "@/lib/module-guard";
+import { parseExpenseVat } from "@/lib/expense-vat";
+import { loadVatContext } from "@/lib/vat-document";
+import { toRappen } from "@/lib/calculations";
 
 export type ExpenseFormState = {
   success?: boolean;
@@ -26,7 +29,7 @@ function listUrlFor(date: Date): string {
   return `/accounting?year=${date.getUTCFullYear()}`;
 }
 
-const ECHO_FIELDS =["description", "date", "amount", "supplier", "dueDate", "paidDate", "notes"];
+const ECHO_FIELDS =["description", "date", "amount", "supplier", "dueDate", "paidDate", "notes", "vatCode", "vatAmount"];
 
 function echoValues(formData: FormData): Record<string, string> {
   const values: Record<string, string> = {};
@@ -37,7 +40,7 @@ function echoValues(formData: FormData): Record<string, string> {
   return values;
 }
 
-function parseExpenseForm(formData: FormData) {
+function parseExpenseForm(formData: FormData, vatEnabled: boolean) {
   const date = formData.get("date") as string;
   const description = (formData.get("description") as string)?.trim();
   const amountRaw = formData.get("amount") as string;
@@ -62,6 +65,11 @@ function parseExpenseForm(formData: FormData) {
     return { error: "Bitte alle Pflichtfelder ausfüllen." as const, fieldErrors };
   }
 
+  const vat = parseExpenseVat(formData, toRappen(amount), date, vatEnabled);
+  if ("fieldErrors" in vat) {
+    return { error: "Bitte die Vorsteuer prüfen." as const, fieldErrors: vat.fieldErrors };
+  }
+
   // Paid without an explicit payment date counts as paid on the expense date.
   const paidDate = paid ? new Date(paidDateRaw || date) : null;
 
@@ -75,8 +83,21 @@ function parseExpenseForm(formData: FormData) {
       supplier: supplier || null,
       dueDate: dueDateRaw ? new Date(dueDateRaw) : null,
       paidDate,
+      ...("data" in vat ? vat.data : {}),
     },
   };
+}
+
+/**
+ * While VAT is off the stored input tax stays as it is, unless the new amount is below it: then
+ * it is wrong for certain and goes back to "not recorded".
+ */
+async function resetExceededVat(id: number, data: { amount: number; vatAmount?: number | null }) {
+  if (data.vatAmount !== undefined) return {};
+  const stored = await prisma.expense.findUnique({ where: { id }, select: { vatAmount: true } });
+  return stored?.vatAmount && toRappen(stored.vatAmount) > toRappen(data.amount)
+    ? { vatCode: null, vatPercent: null, vatAmount: null }
+    : {};
 }
 
 export async function createExpense(
@@ -85,7 +106,7 @@ export async function createExpense(
 ): Promise<ExpenseFormState> {
   const session = await requireEditor();
   await requireModule("accounting");
-  const parsed = parseExpenseForm(formData);
+  const parsed = parseExpenseForm(formData, (await loadVatContext()) !== null);
   if ("error" in parsed) return { ...parsed, values: echoValues(formData) };
 
   const files = await readReceipts(formData.getAll("receipts"));
@@ -110,7 +131,7 @@ export async function updateExpense(
 ): Promise<ExpenseFormState> {
   const session = await requireEditor();
   await requireModule("accounting");
-  const parsed = parseExpenseForm(formData);
+  const parsed = parseExpenseForm(formData, (await loadVatContext()) !== null);
   if ("error" in parsed) return { ...parsed, values: echoValues(formData) };
 
   const files = await readReceipts(formData.getAll("receipts"));
@@ -135,6 +156,7 @@ export async function updateExpense(
     where: { id },
     data: {
       ...parsed.data,
+      ...(await resetExceededVat(id, parsed.data)),
       receipts: {
         ...(toDelete.length > 0 && { deleteMany: { id: { in: toDelete.map((r) => r.id) } } }),
         ...(files.receipts.length > 0 && { create: files.receipts }),

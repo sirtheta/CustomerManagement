@@ -11,6 +11,7 @@ vi.mock("@/lib/prisma", () => ({
     expenseReceipt: {
       findMany: vi.fn(),
     },
+    applicationSettings: { findFirst: vi.fn() },
   },
 }));
 
@@ -234,6 +235,53 @@ describe("accounting actions", () => {
         data: expect.objectContaining({ description: "Miete", amount: 1200 }),
       });
       expect(logAudit).toHaveBeenCalledWith(adminSession, "UPDATE", "Expense", 1, "Miete");
+    });
+  });
+
+  describe("input tax", () => {
+    const base = { date: "2027-01-15", description: "Material", amount: "540.50" };
+    const vat = (vatEnabled: boolean) =>
+      vi.mocked(prisma.applicationSettings.findFirst).mockResolvedValue({
+        vatEnabled,
+        companyInfo: { vatNumber: "CHE-123.456.788" },
+      } as never);
+    const saved = () => vi.mocked(prisma.expense.update).mock.calls[0][0].data;
+
+    beforeEach(() => {
+      vi.mocked(auth).mockResolvedValue(editorSession);
+      vi.mocked(prisma.expense.create).mockResolvedValue({ id: 1, description: "Material" } as never);
+      vi.mocked(prisma.expense.update).mockResolvedValue({} as never);
+      vi.mocked(prisma.expense.findUnique).mockResolvedValue({ vatAmount: { toNumber: () => 40.5 } } as never);
+    });
+
+    it("stores the amount of the form and the rate of the server", async () => {
+      vat(true);
+      await createExpense({}, form({ ...base, vatCode: "Normal", vatAmount: "40,50", vatPercent: "99" }));
+      expect(prisma.expense.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ amount: 540.5, vatCode: "Normal", vatPercent: 8.1, vatAmount: 40.5 }),
+      });
+    });
+
+    it("returns every input with the error", async () => {
+      vat(true);
+      const fields = { ...base, vatCode: "Normal", vatAmount: "600" };
+      const result = await updateExpense(1, {}, form(fields));
+      expect(result.fieldErrors?.vatAmount).toBe("Die Vorsteuer darf nicht höher sein als der Betrag.");
+      expect(result.values).toEqual(fields);
+      expect(prisma.expense.update).not.toHaveBeenCalled();
+    });
+
+    it("leaves stored values alone while VAT is off, whatever the form says", async () => {
+      vat(false);
+      await updateExpense(1, {}, form({ ...base, vatCode: "", vatAmount: "" }));
+      expect(saved()).not.toHaveProperty("vatAmount");
+      expect(saved()).not.toHaveProperty("vatCode");
+    });
+
+    it("drops a stored tax that exceeds the new amount", async () => {
+      vat(false);
+      await updateExpense(1, {}, form({ ...base, amount: "20" }));
+      expect(saved()).toMatchObject({ vatCode: null, vatPercent: null, vatAmount: null });
     });
   });
 
