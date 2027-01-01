@@ -252,6 +252,24 @@ describe("generateDocumentPdf byte assembly", () => {
     expect(pageText[0]).toContain("CHF 87.50");
   });
 
+  it("prints a unit price with more than two decimals in full, amounts with two", async () => {
+    const buf = await generateDocumentPdf(
+      baseDoc({
+        totalAmount: 1245.85,
+        items: [
+          { name: "Strom", description: null, unit: "KilowattHour", quantity: 4610, unitPrice: 0.27025, totalAmount: 1245.85 },
+        ],
+      }),
+      company,
+      "de-CH",
+      undefined
+    );
+    const { pageText } = await extractText(buf);
+    expect(pageText[0]).toContain("kWh");
+    expect(pageText[0]).toContain("CHF 0.27025");
+    expect(pageText[0]).toMatch(/CHF 1.245\.85/);
+  });
+
   it("shows a rounding line without discount and marks a downward rounding", async () => {
     const buf = await generateDocumentPdf(
       baseDoc({

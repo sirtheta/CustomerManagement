@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useActionToast } from "@/hooks/use-action-toast";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatUnitPrice } from "@/lib/utils";
 import { billingTotal, buildBillingLines, type BillableService } from "@/lib/work-billing";
 import { formatQuantity } from "@/lib/work-entries";
 import { UNIT_SHORT_LABELS } from "@/lib/units";
@@ -170,7 +170,7 @@ export default function BillForm({ customerId, canBill, roundTo5Rappen, services
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
                   <span className="text-muted-foreground">
                     {formatQuantity(l.quantity)} {UNIT_SHORT_LABELS[l.unit]} ×{" "}
-                    {l.priceMissing ? <Badge variant="destructive">Preis im Entwurf ergänzen</Badge> : formatCurrency(l.unitPrice)}
+                    {l.priceMissing ? <Badge variant="destructive">Preis im Entwurf ergänzen</Badge> : formatUnitPrice(l.unitPrice)}
                   </span>
                   <span className="font-semibold">{formatCurrency(l.totalAmount)}</span>
                 </div>
@@ -198,7 +198,7 @@ export default function BillForm({ customerId, canBill, roundTo5Rappen, services
                       {formatQuantity(l.quantity)} {UNIT_SHORT_LABELS[l.unit]}
                     </TableCell>
                     <TableCell className="text-right">
-                      {l.priceMissing ? <Badge variant="destructive">Preis im Entwurf ergänzen</Badge> : formatCurrency(l.unitPrice)}
+                      {l.priceMissing ? <Badge variant="destructive">Preis im Entwurf ergänzen</Badge> : formatUnitPrice(l.unitPrice)}
                     </TableCell>
                     <TableCell className="text-right">{formatCurrency(l.totalAmount)}</TableCell>
                   </TableRow>

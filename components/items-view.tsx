@@ -6,7 +6,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency, formatUnitPrice } from "@/lib/utils";
 import { UNIT_LABELS } from "@/lib/units";
 import type { Unit } from "@prisma/client";
 
@@ -50,7 +50,7 @@ export default function ItemsView({ items }: { items: ItemViewData[] }) {
             <div className="flex items-center justify-between gap-2 pt-1">
               <span className="text-sm text-muted-foreground">
                 {item.quantity} × {UNIT_LABELS[item.unit]} à{" "}
-                {formatCurrency(item.unitPrice)}
+                {formatUnitPrice(item.unitPrice)}
               </span>
               <span className="text-sm font-semibold">
                 {formatCurrency(item.totalAmount)}
@@ -87,7 +87,7 @@ export default function ItemsView({ items }: { items: ItemViewData[] }) {
                 <TableCell>{UNIT_LABELS[item.unit]}</TableCell>
                 <TableCell className="text-right">{item.quantity}</TableCell>
                 <TableCell className="text-right">
-                  {formatCurrency(item.unitPrice)}
+                  {formatUnitPrice(item.unitPrice)}
                 </TableCell>
                 <TableCell className="text-right">
                   {(item.discountPercent ?? 0) > 0 ? `${item.discountPercent}%` : "—"}

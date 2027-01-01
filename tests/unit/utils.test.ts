@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, formatUnitPrice } from "@/lib/utils";
 
 describe("formatCurrency", () => {
   it("formats a CHF amount with currency symbol and two decimal places", () => {
@@ -33,6 +33,19 @@ describe("formatCurrency", () => {
   it("uses the provided locale", () => {
     const result = formatCurrency(100, "de-CH");
     expect(result).toContain("100");
+  });
+});
+
+describe("formatUnitPrice", () => {
+  it("keeps two decimals for ordinary prices", () => {
+    expect(formatUnitPrice(85.5)).toBe(formatCurrency(85.5));
+    expect(formatUnitPrice(0)).toBe(formatCurrency(0));
+  });
+
+  it("shows up to five decimals when the price has them", () => {
+    expect(formatUnitPrice(0.27025)).toMatch(/^CHF\s0\.27025$/);
+    expect(formatUnitPrice(16.215)).toMatch(/^CHF\s16\.215$/);
+    expect(formatUnitPrice(1 / 3)).toMatch(/^CHF\s0\.33333$/);
   });
 });
 
