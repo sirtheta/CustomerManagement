@@ -7,6 +7,8 @@ import pkg from "../../../package.json";
 export default async function VersionCard() {
   const result = await checkForUpdate();
   const currentVersion = result?.currentVersion ?? pkg.version;
+  // Set in the Dockerfile for images of the develop branch ("develop 145075f"), empty in releases.
+  const build = process.env.APP_BUILD?.trim();
 
   return (
     <Card>
@@ -16,10 +18,11 @@ export default async function VersionCard() {
       <CardContent className="space-y-2">
         <div className="flex items-center gap-2">
           <span className="text-sm text-muted-foreground">
-            v{currentVersion}
+            {build ? `v${currentVersion} · ${build}` : `v${currentVersion}`}
           </span>
+          {build && <Badge variant="outline">Testversion</Badge>}
           {result === null && <Badge variant="outline">Status unbekannt</Badge>}
-          {result && !result.hasUpdate && <Badge variant="secondary">Aktuell</Badge>}
+          {result && !result.hasUpdate && !build && <Badge variant="secondary">Aktuell</Badge>}
           {result?.hasUpdate && <Badge>Update verfügbar</Badge>}
         </div>
 

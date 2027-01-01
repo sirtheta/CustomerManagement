@@ -90,6 +90,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/scripts/startup.js ./scripts/star
 
 USER nextjs
 
+# Shown next to the version in the settings; only the develop image sets it.
+# Declared this late so a new commit does not invalidate the layers above.
+ARG APP_BUILD=""
+ENV APP_BUILD="$APP_BUILD"
+
 EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
