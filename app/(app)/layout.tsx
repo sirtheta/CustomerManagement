@@ -17,6 +17,7 @@ import { Suspense } from "react";
 import { loadModules } from "@/lib/module-guard";
 import { APP_NAME } from "@/lib/app-name";
 import { RELEASES_URL } from "@/lib/release-links";
+import { versionLabel } from "@/lib/version-label";
 import { SessionRefresh } from "@/components/session-refresh";
 
 export default async function AppLayout({
@@ -82,7 +83,7 @@ export default async function AppLayout({
             title="Changelog"
             className="hover:underline"
           >
-            v{pkg.version}
+            {versionLabel(pkg.version)}
           </a>
         </div>
       </footer>
