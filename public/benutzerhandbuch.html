@@ -374,6 +374,7 @@
         <div class="nav-group-label">Erweiterter Zugriff</div>
         <a href="#buchhaltung">Buchhaltung<span class="nav-pill editor">Editor</span></a>
         <a href="#zeiterfassung">Zeiterfassung<span class="nav-pill editor">Editor</span></a>
+        <a href="#mwst">MWST<span class="nav-pill editor">Editor</span></a>
       </nav>
       <nav class="nav-group">
         <div class="nav-group-label">Admin-Bereich</div>
@@ -773,7 +774,7 @@
         <figcaption><span class="tag">/accounting</span> Buchhaltung mit Ausgaben und GuV</figcaption>
       </figure>
       <ol class="steps">
-        <li><strong>Ausgabe erfassen</strong> – Datum, Beschreibung, Betrag und optional eine Kategorie sowie eine Notiz. Mit «Bezahlt» geben Sie das Zahlungsdatum an (leer = Datum der Ausgabe); ohne Häkchen ist es eine offene Lieferantenrechnung mit optionalem Fälligkeitsdatum. Nach dem Speichern erscheint eine Bestätigung und die Liste zeigt das Jahr der Ausgabe.</li>
+        <li><strong>Ausgabe erfassen</strong> – Datum, Beschreibung, Betrag und optional eine Kategorie sowie eine Notiz, bei eingeschalteter MWST auch die <a href="#mwst">Vorsteuer</a>. Mit «Bezahlt» geben Sie das Zahlungsdatum an (leer = Datum der Ausgabe); ohne Häkchen ist es eine offene Lieferantenrechnung mit optionalem Fälligkeitsdatum. Nach dem Speichern erscheint eine Bestätigung und die Liste zeigt das Jahr der Ausgabe.</li>
         <li>Die <strong>Erfolgsrechnung</strong> stellt pro Monat die Einnahmen (Zahlungseingänge nach Zahlungsdatum, auch Teilzahlungen) den Ausgaben gegenüber und zeigt den Saldo.</li>
       </ol>
       <div class="callout tip">
@@ -807,6 +808,72 @@
       </div>
     </section>
 
+    <!-- ══════════════════════ MWST ══════════════════════ -->
+    <section class="doc" id="mwst">
+      <div class="section-head">
+        <h2>MWST</h2>
+        <div class="pill-row"><span class="pill editor">Editor &amp; Admin</span></div>
+      </div>
+      <p class="dek">Für Betriebe, die im MWST-Register eingetragen sind. Ohne diese Einstellung bleibt alles wie beschrieben: keine MWST auf Belegen, keine zusätzlichen Felder.</p>
+
+      <h3 class="sub">Einschalten</h3>
+      <ol class="steps">
+        <li>Ein Admin trägt unter <a href="#admin-einstellungen">Einstellungen → Firmendaten</a> die <strong>MWST-Nummer</strong> ein (<code>CHE-…</code>) und speichert. Format und Prüfziffer werden kontrolliert.</li>
+        <li><strong>«MWST abrechnen»</strong> anklicken. Das gilt sofort. Solange die Option eingeschaltet ist, lässt sich die Nummer nicht leeren.</li>
+        <li><strong>Offene Entwürfe</strong> öffnen, prüfen und neu speichern. Die Einstellungen nennen ihre Anzahl. Ein Entwurf mit veralteten MWST-Angaben bekommt keine Nummer und lässt sich nicht versenden.</li>
+      </ol>
+      <p>Alle Preise gelten dann <strong>ohne MWST</strong>; sie wird auf Rechnungen und Offerten dazugerechnet. Prüfe deshalb auch die Preise im <a href="#leistungen">Leistungskatalog</a>, in Vorlagen und Abos. Bereits versendete Belege ändern sich weder beim Ein- noch beim Ausschalten.</p>
+
+      <h3 class="sub">Sätze wählen</h3>
+      <p>Jede Position und jede Leistung im Katalog hat einen MWST-Satz. Neue Positionen beginnen mit dem Normalsatz.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Auswahl</th><th>Satz</th><th>Beispiel</th></tr></thead>
+          <tbody>
+            <tr><td>Normalsatz</td><td>8.1 %</td><td>die meisten Arbeiten und Waren</td></tr>
+            <tr><td>Reduzierter Satz</td><td>2.6 %</td><td>Lebensmittel, Bücher, Pflanzen</td></tr>
+            <tr><td>Beherbergung</td><td>3.8 %</td><td>Übernachtung mit Frühstück</td></tr>
+            <tr><td>Steuerbefreit</td><td>0 %</td><td>Export</td></tr>
+            <tr><td>Von der MWST ausgenommen</td><td>0 %</td><td>Wohnungsmiete</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Die Sätze gelten seit dem 1. Januar 2024. Für ältere Leistungen verwendet die App die damaligen Sätze. Der <strong>Beherbergungssatz ist gesetzlich bis zum 31. Dezember 2027 befristet</strong>; für Leistungen danach meldet die App, dass der Satz fehlt, bis ein Update ihn enthält.</p>
+      <p><strong>Leistung von/bis:</strong> Massgebend ist, wann du die Leistung erbracht hast, nicht das Rechnungsdatum. Das Enddatum bestimmt den Satz; bleibt das Feld leer, gilt das Datum der Rechnung oder Offerte. Reicht eine Arbeit über einen Satzwechsel, teile sie auf zwei Rechnungen auf. Abos und Rechnungen aus der <a href="#zeiterfassung">Zeiterfassung</a> füllen den Zeitraum selbst aus.</p>
+
+      <h3 class="sub">Auf dem Beleg</h3>
+      <p>Das PDF zeigt deine MWST-Nummer, den Zeitraum der Leistung (falls erfasst), den Satz pro Position und die MWST pro Satz. «Gesamtbetrag inkl. MWST» ist der Betrag im QR-Zahlteil. Beispiel: 1’000.00 zu 8.1 % ergeben 81.00 MWST und zusammen 1’081.00.</p>
+      <ul>
+        <li><strong>Gutschriften</strong> übernehmen MWST-Nummer und Sätze der Rechnung, auch wenn sich die Einstellungen seither geändert haben.</li>
+        <li><strong>Offerte → Rechnung:</strong> Haben sich Nummer oder Sätze geändert, rechnet die App neu und warnt, wenn der Betrag von der Offerte abweicht.</li>
+        <li><strong>Mahngebühren</strong> enthalten die MWST. Die Mahnung nennt den Satz, zum Beispiel «Mahngebühr (inkl. 8.1 % MWST)»; der Betrag bleibt gleich. Verzugszins ist ohne MWST.</li>
+      </ul>
+
+      <h3 class="sub">Vorsteuer auf Ausgaben</h3>
+      <p>Du erfasst wie bisher den bezahlten Betrag inkl. MWST und wählst den Satz. Die App schlägt die enthaltene MWST vor, zum Beispiel 40.50 bei 540.50 zu 8.1 %. Steht auf dem Beleg ein anderer Betrag, überschreibe den Vorschlag.</p>
+      <ul>
+        <li><strong>Nicht erfasst</strong> – noch nicht geprüft. So starten auch Ausgaben aus dem Bankimport. Die Liste weist darauf hin.</li>
+        <li><strong>Keine Vorsteuer</strong> – bewusst kein Abzug, zum Beispiel bei Bankspesen.</li>
+      </ul>
+      <p>Trage Vorsteuer nur ein, soweit du die Ausgabe für steuerbare oder steuerbefreite Leistungen brauchst. Für ausgenommene Leistungen wie Wohnungsmiete ist in der Regel kein Abzug möglich.</p>
+
+      <h3 class="sub">Auswertungen und Exporte</h3>
+      <p>Dashboard, Auswertung und Buchhaltung zeigen Umsatz, Ausgaben und Ergebnis <strong>ohne MWST</strong>. Offene Beträge sind inkl. MWST, denn so viel schuldet der Kunde. Die Buchhaltung nennt zusätzlich die MWST auf Einnahmen und die Vorsteuer; Journal und CSV-Exporte haben dafür eigene Spalten.</p>
+      <div class="callout warn">
+        <div class="ic">⚠️</div>
+        <div><strong>Zahlungseingang oder Rechnungsstellung</strong> Die Buchhaltung zählt die MWST, wenn das Geld eingeht (vereinnahmtes Entgelt). Rechnest du mit der Steuerverwaltung nach Rechnungsstellung ab (vereinbartes Entgelt), verwende den CSV-Export der Rechnungen. Die beiden Zahlen unterscheiden sich.</div>
+      </div>
+
+      <h3 class="sub">Was die App nicht macht</h3>
+      <ul>
+        <li><strong>Keine MWST-Abrechnung:</strong> Die Zahlen sind eine Grundlage, das Formular der Steuerverwaltung füllst du selbst aus.</li>
+        <li><strong>Kein Saldosteuersatz</strong> und kein Pauschalsteuersatz, nur die effektive Abrechnungsmethode.</li>
+        <li><strong>Mahngebühren:</strong> Die App verbucht sie nicht. Die darin enthaltene MWST fehlt deshalb in allen Auswertungen und muss von Hand ergänzt werden.</li>
+        <li><strong>Keine Bezugsteuer</strong> (Leistungen von Firmen im Ausland) und keine Aufteilung der Vorsteuer bei gemischter Nutzung.</li>
+      </ul>
+      <p>Lass die erste Rechnung und die erste Abrechnung am besten von einer Treuhänderin oder einem Treuhänder prüfen.</p>
+    </section>
+
     <!-- ══════════════════════ ADMIN: EINSTELLUNGEN ══════════════════════ -->
     <section class="doc" id="admin-einstellungen">
       <div class="section-head">
@@ -820,6 +887,7 @@
       </figure>
       <ul>
         <li><strong>Firmendaten &amp; Logo</strong> – erscheinen auf jedem Rechnungs- und Offert-PDF. Sie sind zugleich das erste <a href="#admin-absender">Absender-Profil</a>.</li>
+        <li><strong>MWST</strong> – Nummer und Schalter für Betriebe im MWST-Register, standardmässig aus (siehe <a href="#mwst">MWST</a>).</li>
         <li><strong>Inhabername auf QR-Rechnung verwenden</strong> – druckt im QR-Zahlteil den Inhaber-Namen statt des Firmennamens als Empfänger. Die Option lässt sich erst einschalten, wenn Inhaber-Name, IBAN, Strasse, PLZ und Ort gespeichert sind; bis dahin ist das Kästchen gesperrt und nennt, was fehlt. <strong>Ohne Firmenname</strong> ist sie immer eingeschaltet, weil dann nur der Inhaber-Name als Empfänger in Frage kommt. Solange sie eingeschaltet ist, lässt sich der Inhaber-Name nicht leeren.</li>
         <li><strong>Nummernpräfixe</strong> – z.&nbsp;B. <code>I-</code> für Rechnungen und <code>Q-</code> für Offerten (siehe <a href="#konventionen">Referenz</a>).</li>
         <li><strong>Zahlungsfrist (Tage)</strong> – Standardfrist für das Fälligkeitsdatum. Sie gilt für alle Kunden ohne eigene Zahlungsfrist (siehe <a href="#kunden-weitere-angaben">Kunden</a>).</li>

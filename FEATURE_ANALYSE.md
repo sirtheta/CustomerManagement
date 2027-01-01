@@ -22,7 +22,7 @@ Methode: Nur lesende Code-Analyse (Schema, Server Actions, `lib/`, Tests, Git-Hi
 6. **Zielgruppe:** [Annahme] Einzelunternehmer oder sehr kleine Firmen (1–3 Nutzer) in der Deutschschweiz, nur Inlandskunden in CHF, die selbst hosten. Dafür spricht: nur CHF, Schuldnerland fest auf „CH“, nur deutsche Oberfläche, Rechnungsversand erst nach Prüfung, Hosting auf dem Raspberry Pi. Für **Vereine** gibt es keine besonderen Funktionen (z. B. Mitglieder, Beiträge).
 7. **Qualität:** 126 Unit-/Integrationstest-Dateien, E2E nur für den Login (`tests/e2e/login.spec.ts`). CI mit Lint, Tests, Build und E2E (`.github/workflows/`). Keine TODO/FIXME-Kommentare (Suche nach `TODO|FIXME|HACK|XXX`).
 8. **Zuletzt bearbeitet:** laut Git-Historie Mahnwesen mit Mahnbelegen (F8, #126), Aufgaben und Kundenverlauf (F12, #128), erweitertes Kundenmodell (F10, #129), abschaltbare Module (#131) sowie kleine Fixes (#127 Rabattfelder, #130 Benutzerdialoge). Das eingebaute Benutzerhandbuch (`public/benutzerhandbuch.html`) wird mit den Features mitgeführt.
-9. **MWST:** Die App enthält **bewusst keine MWST**, da sie höchstens für kleine Geschäfte gedacht ist (Entscheid des Entwicklers). Dieses Dokument schlägt deshalb keine MWST-Funktionen vor.
+9. **MWST:** Seit Januar 2027 optional unterstützt (effektive Methode, Standard aus). Der frühere Entscheid, bewusst keine MWST anzubieten, ist aufgehoben. Entscheide und Quellen: `docs/superpowers/specs/2027-01-01-mwst-handoff.md`.
 
 ---
 
@@ -32,7 +32,7 @@ Methode: Nur lesende Code-Analyse (Schema, Server Actions, `lib/`, Tests, Git-Hi
 
 | # | Befund | Beleg / Suche | Einstufung |
 |---|---|---|---|
-| R1 | **Keine MWST – bewusster Entscheid.** Kein Steuersatz, kein MWST-Ausweis. | [Code] Suche `mwst\|vat\|mehrwert\|steuer\|tax` in `app lib components prisma scripts`: nur Treffer in `Cache-Control` und einem Marketingtext. | Kein Handlungsbedarf, sondern eine Abgrenzung des Einsatzbereichs: Die App eignet sich damit nur für nicht MWST-pflichtige Betriebe. Ab welcher Umsatzgrenze die Pflicht beginnt, regelt Art. 10 MWSTG [bitte prüfen]. |
+| R1 | ~~Keine MWST.~~ **Erledigt (opt-in).** Schalter «MWST abrechnen» mit MWST-Nummer (`ApplicationSettings.vatEnabled`, Standard aus). Sätze pro Position und nach Leistungsdatum, Vorsteuer auf Ausgaben, Auswertungen und Exporte netto. | [Code] `lib/vat.ts`, `lib/vat-document.ts`, `lib/vat-settings.ts`, `lib/expense-vat.ts`, `lib/vat-reporting.ts` | Nur effektive Methode. Nicht enthalten: MWST-Abrechnung, Saldosteuersatz, Bezugsteuer, Aufteilung bei gemischter Nutzung, MWST der (nicht verbuchten) Mahngebühren. |
 | R2 | ~~Keine 5-Rappen-Rundung.~~ **Erledigt (opt-in).** Einstellung «Rechnungsbetrag auf 5 Rappen runden» (`ApplicationSettings.roundTotalTo5Rappen`, Standard aus). Gerundet wird nur das Gesamttotal von Rechnungen und Offerten (nach dem Gesamtrabatt), nicht die Positionen. Das gerundete Total ist das gespeicherte `totalAmount`, damit QR-Betrag, Zahlungen und OP-Liste unverändert damit rechnen. Das PDF zeigt die Differenz als Zeile «Rundung». Gutschriften runden gespiegelt. | [Code] `lib/calculations.ts` (`roundTo5Rappen`, `splitTotals`), `lib/total-options.ts`, `lib/form-parsers.ts`, `lib/subscriptions.ts`, `lib/pdf/document-pdf.ts` | Ob und wann gerundet werden muss, ist Praxis, beim QR-Zahlteil nicht zwingend [bitte prüfen]. Mahngebühr und Verzugszins im Mahnbeleg werden nicht gerundet. |
 | R3 | **Nur CHF.** Die Währung ist im QR-Code und im PDF fest „CHF“. | [Code] `lib/pdf/qrbill-helpers.ts` (`currency: "CHF"`), `lib/pdf/document-pdf.ts` (`CHF ${fmt…}`) | Rechnungen in EUR sind nicht möglich. Die QR-Rechnung erlaubt CHF und EUR [Quelle: SIX IG QR-Rechnung, bitte prüfen]. **Bewusst verworfen (Entscheid des Entwicklers):** kein Bedarf. |
 | R4 | ~~Keine Auslandskunden~~ **Erledigt mit #111.** `Customer.country` und `CompanyInformation.companyCountry` (ISO-Code, Standard „CH“) werden im QR-Zahlteil und im PDF verwendet. Offen bleibt nur die Währung (R3). | [Code] `schema.prisma`, `lib/pdf/qrbill-helpers.ts`, `lib/pdf/document-pdf.ts` | – |
@@ -259,7 +259,7 @@ Aufwand ist gemessen an der bestehenden Architektur: **gering** = wenige Tage, *
 2. **Steuererklärung oder andere Behörden-Einreichungen.** Dafür braucht es Anbindungen an die Behörden, und bei falschen Zahlen trägt der Nutzer das Haftungsrisiko. Die App liefert die Zahlen (Export), eingereicht wird durch Nutzer oder Treuhänder.
 3. **Mandantenfähigkeit bzw. Betrieb als SaaS-Plattform.** Die Architektur ist auf *eine* Firma pro Instanz ausgelegt (SQLite, `findFirst()` überall, Hosting auf dem Raspberry Pi, AGPL). Ein Umbau auf Mandantentrennung betrifft praktisch jede Abfrage und bringt Betriebs-, Datenschutz- und Supportpflichten mit sich. Für mehrere Firmen oder Vereine sind mehrere Container die einfachere Lösung.
 
-*(Knapp dahinter: Lohnbuchhaltung. Sie ist fachlich weit weg vom Kern und hat viele Sozialversicherungsregeln. MWST ist bereits bewusst ausgeklammert.)*
+*(Knapp dahinter: Lohnbuchhaltung. Sie ist fachlich weit weg vom Kern und hat viele Sozialversicherungsregeln.)*
 
 ---
 
@@ -292,7 +292,7 @@ Aufwand ist gemessen an der bestehenden Architektur: **gering** = wenige Tage, *
 | Gutschrift/Storno/Debitorenverlust | Gutschrift als `Invoice` mit negativen Beträgen. Debitorenverlust nicht abgebildet | `lib/credit-notes.ts` |
 | Periodenabschluss | **Nicht vorhanden**, aber versendete Rechnungen sind festgeschrieben (U1–U4) und das gesendete PDF ist mit Hash archiviert | `lib/document-archive.ts` |
 | Export | Journal-/GuV-CSV, Rechnungs-, Offerten-, Kunden- und Offene-Posten-CSV, **Jahresabschluss-Paket (ZIP)** und die SQLite-Datei | `app/api/export/*` |
-| MWST | **Bewusst nicht vorgesehen** | R1 |
+| MWST | Optional: Nettobeträge, MWST auf Einnahmen nach Zahlungseingang und Vorsteuer getrennt. Keine MWST-Abrechnung | R1, `lib/vat-reporting.ts` |
 
 **Einordnung [bitte mit Treuhänder klären]:** Einzelunternehmen und Personengesellschaften mit weniger als CHF 500'000 Umsatz dürfen gemäss Art. 957 Abs. 2 OR nur über Einnahmen, Ausgaben und Vermögenslage Buch führen. Der heutige Stand kommt dem *teilweise* nahe. Debitoren (OP-Liste) und archivierte, mit Hash gesicherte Rechnungs-PDFs sind vorhanden. Es fehlen aber mindestens die Vermögenslage (Bank, Kreditoren) und ein Nachweis für die 10-jährige Aufbewahrung (Art. 958f OR). Für eine GmbH/AG reicht der Stand nicht.
 
