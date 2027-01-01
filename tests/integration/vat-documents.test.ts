@@ -55,6 +55,9 @@ import { createInvoiceFromWorkEntries } from "@/lib/work-invoicing";
 import { checkSubscriptions } from "@/lib/subscriptions";
 import { sendPendingInvoice } from "@/lib/pending-email-send";
 import { storedVatLines, type VatCode } from "@/lib/vat";
+import { recordPayment, recordRemainingPayment } from "@/lib/payments";
+import { fetchReceivables } from "@/lib/receivables";
+import { loadOpenInvoices } from "@/lib/import/queries";
 
 const NUMBER = "CHE-123.456.789";
 const admin = { user: { id: "1", name: "Test", email: "t@example.com", role: "Admin" }, expires: "2099-01-01" } as Session;
@@ -384,6 +387,20 @@ describe("documents with VAT", () => {
     expect(lines).toEqual([["Reduced", 2.6, 10000, 260]]);
     expect(total).toBe(102.6);
     expect([row.serviceFrom, row.serviceTo]).toEqual([day("2026-12-01"), day("2026-12-15")]);
+  });
+
+  it("stays gross for payments, open items and the bank import", async () => {
+    const id = await invoice([{ unitPrice: 100 }]);
+    await sent(id);
+    const open = async () => [
+      (await fetchReceivables(db.prisma, day("2027-01-10"))).totalOpenRappen / 100,
+      (await loadOpenInvoices(db.prisma))[0]?.openAmount,
+    ];
+    expect(await open()).toEqual([108.1, 108.1]);
+    const payment = { invoiceId: id, date: day("2027-01-08"), source: "manual" as const, actor: admin };
+    expect((await recordPayment({ ...payment, amount: 100 })).state).toBe("PartiallyPaid");
+    expect(await open()).toEqual([8.1, 8.1]);
+    expect((await recordRemainingPayment(payment))!.state).toBe("Paid");
   });
 
   describe("outdated drafts", () => {
