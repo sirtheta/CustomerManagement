@@ -8,6 +8,8 @@ on:
 jobs:
   release-please:
     name: Release Please
+    # Only main may release: a manual run on another branch would publish it as :latest.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -128,6 +130,7 @@ jobs:
     needs: [release-please, lint, test-and-build, e2e]
     if: |
       always() &&
+      github.ref == 'refs/heads/main' &&
       needs.lint.result == 'success' &&
       needs['test-and-build'].result == 'success' &&
       needs.e2e.result == 'success' &&

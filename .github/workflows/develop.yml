@@ -1,0 +1,92 @@
+name: Develop-Image
+
+# Baut bei jedem Push auf develop das Test-Image :develop (z. B. für devcrm auf dem Pi).
+# Produktion nutzt :latest; dieser Workflow setzt das Tag nie.
+
+on:
+  push:
+    branches: [develop]
+
+concurrency:
+  group: develop-image
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: ESLint
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Lint ausführen
+        run: npm run lint
+
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Tests ausführen
+        run: npm test
+
+  # E2E läuft bereits auf jedem Pull Request (ci.yml); `next build` läuft im Dockerfile.
+  build-and-push:
+    name: Docker Build & Push (develop)
+    needs: [lint, test]
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Docker Buildx einrichten
+        uses: docker/setup-buildx-action@v4
+
+      - name: GitHub Container Registry anmelden
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit-Tag ermitteln
+        id: tags
+        run: echo "sha=develop-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Image bauen und pushen
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/customer-management:develop
+            ghcr.io/${{ github.repository_owner }}/customer-management:${{ steps.tags.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

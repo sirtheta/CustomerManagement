@@ -1,6 +1,8 @@
+# Testinstanz neben der Produktion: Image des Branches develop, eigener Port, eigene Daten.
+# Nie den Datenordner der Produktion einbinden: neue Migrationen lassen sich nicht zurücknehmen.
 services:
   app:
-    image: ghcr.io/sirtheta/customer-management:latest
+    image: ghcr.io/sirtheta/customer-management:develop
     container_name: customer-management-test
     restart: unless-stopped
     ports:

@@ -87,6 +87,29 @@ docker run -d \
 
 ---
 
+### Testinstanz (Branch `develop`)
+
+Jeder Push auf `develop` baut das Image `:develop` (und `:develop-<sha>`). Produktion bleibt auf `:latest`. Die Testinstanz läuft mit `docker-compose.test.yml` auf Port 3001, mit eigenen Daten in `data-test` und ohne E-Mail- und Telegram-Versand.
+
+```bash
+mkdir -p ~/customer-management-test && cd ~/customer-management-test
+curl -O https://raw.githubusercontent.com/sirtheta/CustomerManagement/develop/docker-compose.test.yml
+cp ~/customer-management/.env .env.test
+nano .env.test   # AUTH_URL der Testinstanz setzen, BUDGET_INTEGRATION_API_KEY und BACKUP_DIR entfernen
+mkdir -p data-test
+# Datenbank aus der Produktion: Einstellungen → Datenbank exportieren, dann als
+# data-test/customermanagement.db ablegen (nie den Ordner der Produktion einbinden)
+sudo chown -R 1001:1001 data-test
+docker compose -f docker-compose.test.yml pull
+docker compose -f docker-compose.test.yml up -d
+```
+
+- `AUTH_SECRET` unverändert lassen, sonst sind 2FA-, SMTP- und Telegram-Geheimnisse in der kopierten Datenbank nicht lesbar.
+- Migrationen von `develop` lassen sich nicht zurücknehmen. Eine Testdatenbank nie in die Produktion übernehmen.
+- Den Workflow «Release & Deploy» nur auf `main` starten; er veröffentlicht `:latest`.
+
+---
+
 ## 3. Daten & Backup
 
 Die App sichert die Datenbank **automatisch jede Nacht um 02:15 Serverzeit** nach `data/backups/db-JJJJ-MM-TT.db` und behält 30 Tage. Die Dateien lassen sich unter *Einstellungen → Logs & Backups* herunterladen.

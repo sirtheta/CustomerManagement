@@ -123,4 +123,4 @@ npm run db:seed             # faker data, dev only
 ## Commits & CI
 
 English Conventional Commits (release-please): `feat:` minor, `fix:` patch, `!`/`BREAKING CHANGE:` major; `chore|docs|test|refactor|build|ci` no release. Scope encouraged.
-`ci.yml`: tests + build on PRs. `release.yml` on `main`: release-please, then lint/tests/e2e and ARM64 Docker image to `ghcr.io/sirtheta/customer-management`.
+`ci.yml`: tests + build on PRs to `main` and `develop`. `develop.yml`: push to `develop` builds the test image `:develop` (`docker-compose.test.yml`), never `:latest`. `release.yml` on `main`: release-please, then lint/tests/e2e and ARM64 Docker image to `ghcr.io/sirtheta/customer-management`.
