@@ -16,11 +16,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { submitKeepingInput } from "@/hooks/submit-keeping-input";
+import { changeInputVat, inputVatChoice, type InputVatChoice, type InputVatFields } from "@/lib/expense-vat";
+import { InputVatSection } from "./InputVatSection";
 import { createExpense, updateExpense, type ExpenseFormState } from "./actions";
 import type { Category, Expense } from "@prisma/client";
 
-type SerializedExpense = Omit<Expense, "amount" | "date" | "dueDate" | "paidDate"> & {
+type SerializedExpense = Omit<Expense, "amount" | "date" | "dueDate" | "paidDate" | "vatPercent" | "vatAmount"> & {
   amount: number;
+  vatPercent: number | null;
+  vatAmount: number | null;
   date: string;
   dueDate: string | null;
   paidDate: string | null;
@@ -33,6 +38,8 @@ type Props = {
   categories: Category[];
   receipts?: ReceiptInfo[];
   canDeleteReceipts?: boolean;
+  /** The company charges VAT: shows the input tax. */
+  vatEnabled?: boolean;
 };
 
 function FieldError({ id, message }: { id: string; message?: string }) {
@@ -44,7 +51,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
-export default function ExpenseForm({ expense, categories, receipts = [], canDeleteReceipts = false }: Props) {
+export default function ExpenseForm({ expense, categories, receipts = [], canDeleteReceipts = false, vatEnabled = false }: Props) {
   const router = useRouter();
   const action = expense ? updateExpense.bind(null, expense.id) : createExpense;
 
@@ -61,6 +68,18 @@ export default function ExpenseForm({ expense, categories, receipts = [], canDel
   const fe = state.fieldErrors ?? {};
   const v = state.values;
   const [removedReceipts, setRemovedReceipts] = useState<number[]>([]);
+  const [inputVat, setInputVat] = useState<InputVatFields>({
+    choice: (v?.vatCode as InputVatChoice | undefined) ?? (expense ? inputVatChoice(expense) : ""),
+    amount: v?.amount ?? expense?.amount.toString() ?? "",
+    date: v?.date ?? expense?.date.slice(0, 10) ?? "",
+    vatAmount: v?.vatAmount ?? expense?.vatAmount?.toFixed(2) ?? "",
+  });
+  // A VAT error goes away as soon as one of its fields is edited.
+  const [vatEditedAfter, setVatEditedAfter] = useState<ExpenseFormState | null>(null);
+  const changeVat = (change: Partial<InputVatFields>) => {
+    setInputVat((before) => changeInputVat(before, change));
+    setVatEditedAfter(state);
+  };
   const [paid, setPaid] = useState(expense ? expense.paidDate !== null : true);
 
   return (
@@ -79,7 +98,7 @@ export default function ExpenseForm({ expense, categories, receipts = [], canDel
           <CardTitle>Ausgabendaten</CardTitle>
         </CardHeader>
         <CardContent>
-          <form action={formAction} className="space-y-4">
+          <form action={formAction} onSubmit={submitKeepingInput(formAction)} className="space-y-4">
             {state.error && !state.fieldErrors && (
               <p className="text-sm text-destructive">{state.error}</p>
             )}
@@ -109,6 +128,7 @@ export default function ExpenseForm({ expense, categories, receipts = [], canDel
                   id="date"
                   name="date"
                   defaultValue={v?.date ?? expense?.date?.slice(0, 10) ?? ""}
+                  onChange={(date) => changeVat({ date })}
                 />
                 <FieldError id="date-error" message={fe.date} />
               </div>
@@ -124,6 +144,7 @@ export default function ExpenseForm({ expense, categories, receipts = [], canDel
                   inputMode="decimal"
                   required
                   defaultValue={v?.amount ?? expense?.amount ?? ""}
+                  onChange={(e) => changeVat({ amount: e.target.value })}
                   placeholder="0.00"
                   aria-invalid={!!fe.amount}
                   aria-describedby={fe.amount ? "amount-error" : undefined}
@@ -131,6 +152,8 @@ export default function ExpenseForm({ expense, categories, receipts = [], canDel
                 <FieldError id="amount-error" message={fe.amount} />
               </div>
             </div>
+
+            {vatEnabled && <InputVatSection fields={inputVat} onChange={changeVat} errors={vatEditedAfter === state ? {} : fe} />}
 
             {categories.length > 0 && (
               <div className="space-y-1.5">

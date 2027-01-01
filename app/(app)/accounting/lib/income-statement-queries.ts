@@ -132,7 +132,10 @@ export type ExpenseRow = {
   date: string;
   description: string;
   categoryName: string | null;
+  /** Gross, as on the receipt. */
   amount: number;
+  /** Input tax contained in `amount`; null = not recorded, 0 = deliberately none. */
+  vatAmount: number | null;
   supplier: string | null;
   dueDate: string | null;
   paidDate: string | null;
@@ -158,6 +161,7 @@ export async function fetchExpensesForYear(prisma: PrismaClient, year: number): 
     description: exp.description,
     categoryName: exp.category?.name ?? null,
     amount: exp.amount.toNumber(),
+    vatAmount: exp.vatAmount?.toNumber() ?? null,
     supplier: exp.supplier,
     dueDate: exp.dueDate?.toISOString() ?? null,
     paidDate: exp.paidDate?.toISOString() ?? null,

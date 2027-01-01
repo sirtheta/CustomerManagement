@@ -5,6 +5,7 @@ import DeleteExpenseButton from "../DeleteExpenseButton";
 import { hasRole, isEditorSession, requireSession } from "@/lib/permissions";
 import { EditorOnlyNotice } from "@/components/editor-only-notice";
 import { UserRole } from "@prisma/client";
+import { loadVatContext } from "@/lib/vat-document";
 import { requireModule } from "@/lib/module-guard";
 
 type Props = {
@@ -20,7 +21,7 @@ export default async function EditExpensePage({ params }: Props) {
   const { id } = await params;
   const expenseId = parseInt(id, 10);
 
-  const [expense, categories, receipts] = await Promise.all([
+  const [expense, categories, receipts, vatContext] = await Promise.all([
     prisma.expense.findUnique({ where: { id: expenseId } }),
     prisma.category.findMany({
       where: { isActive: true },
@@ -31,6 +32,7 @@ export default async function EditExpensePage({ params }: Props) {
       select: { id: true, name: true, size: true },
       orderBy: { id: "asc" },
     }),
+    loadVatContext(),
   ]);
 
   if (!expense) notFound();
@@ -38,6 +40,8 @@ export default async function EditExpensePage({ params }: Props) {
   const serializedExpense = {
     ...expense,
     amount: expense.amount.toNumber(),
+    vatPercent: expense.vatPercent?.toNumber() ?? null,
+    vatAmount: expense.vatAmount?.toNumber() ?? null,
     date: expense.date.toISOString(),
     dueDate: expense.dueDate?.toISOString() ?? null,
     paidDate: expense.paidDate?.toISOString() ?? null,
@@ -50,6 +54,7 @@ export default async function EditExpensePage({ params }: Props) {
         categories={categories}
         receipts={receipts}
         canDeleteReceipts={isAdmin}
+        vatEnabled={vatContext !== null}
       />
       {isAdmin && (
         <div className="max-w-2xl flex justify-start">

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createTestDatabase, createValidTestCustomer } from "../test-utils";
-import { fetchIncomeStatement, fetchPaymentsForYear } from "@/app/(app)/accounting/lib/income-statement-queries";
+import { fetchExpensesForYear, fetchIncomeStatement, fetchPaymentsForYear } from "@/app/(app)/accounting/lib/income-statement-queries";
 
 describe("fetchIncomeStatement", () => {
   const db = createTestDatabase();
@@ -198,5 +198,16 @@ describe("fetchPaymentsForYear", () => {
     expect(rows[0].amount).toBe(150);
     expect(rows[0].invoiceId).toBeGreaterThan(0);
     expect(rows[0].id).toBeGreaterThan(0);
+  });
+});
+
+describe("fetchExpensesForYear", () => {
+  const db = createTestDatabase();
+
+  it("keeps input tax not recorded (null) and deliberately none (0) apart", async () => {
+    for (const [day, vatAmount] of [[3, 40.5], [2, 0], [1, null]] as const) {
+      await db.prisma.expense.create({ data: { date: new Date(2027, 0, day), description: "x", amount: 540.5, vatAmount } });
+    }
+    expect((await fetchExpensesForYear(db.prisma, 2027)).map((e) => e.vatAmount)).toEqual([40.5, 0, null]);
   });
 });

@@ -28,6 +28,7 @@ import DeleteExpenseButton from "./DeleteExpenseButton";
 import { DocumentTopic } from "@/components/document-topic";
 import { documentLabel } from "@/lib/document-display";
 import { Badge } from "@/components/ui/badge";
+import { loadVatContext } from "@/lib/vat-document";
 import { requireModule } from "@/lib/module-guard";
 import { CardLink, ListCard, cardInteractiveClass } from "@/components/ui/list-card";
 
@@ -47,6 +48,18 @@ function ExpenseStatus({ exp, today }: { exp: ExpenseRow; today: string }) {
   );
 }
 
+/** Input tax below the amount; `null` and 0 are different things (see `Expense.vatAmount`). */
+function InputVatNote({ vatAmount }: { vatAmount: number | null }) {
+  if (vatAmount === null) {
+    return <span className="block text-xs text-amber-700 dark:text-amber-500">Vorsteuer nicht erfasst</span>;
+  }
+  return (
+    <span className="block text-xs text-muted-foreground">
+      {vatAmount === 0 ? "Keine Vorsteuer" : `Vorsteuer ${formatCurrency(vatAmount)}`}
+    </span>
+  );
+}
+
 export default async function AccountingPage({ searchParams }: Props) {
   await requireModule("accounting");
   const session = await requireSession();
@@ -58,10 +71,11 @@ export default async function AccountingPage({ searchParams }: Props) {
   const parsedYear = year ? parseInt(year, 10) : NaN;
   const selectedYear = Number.isInteger(parsedYear) ? parsedYear : new Date().getFullYear();
 
-  const [statement, payments, expenses] = await Promise.all([
+  const [statement, payments, expenses, vatContext] = await Promise.all([
     fetchIncomeStatement(prisma, selectedYear),
     fetchPaymentsForYear(prisma, selectedYear),
     fetchExpensesForYear(prisma, selectedYear),
+    loadVatContext(),
   ]);
 
   const openExpenses = expenses.filter((e) => e.paidDate === null);
@@ -231,6 +245,7 @@ export default async function AccountingPage({ searchParams }: Props) {
                       </CardLink>
                       <span className="font-semibold">{formatCurrency(exp.amount)}</span>
                     </div>
+                    {vatContext && <InputVatNote vatAmount={exp.vatAmount} />}
                     <p className="text-sm text-muted-foreground">
                       {formatDate(exp.date)}
                       {exp.supplier && ` · ${exp.supplier}`}
@@ -291,7 +306,10 @@ export default async function AccountingPage({ searchParams }: Props) {
                         <TableCell>{exp.description}</TableCell>
                         <TableCell>{exp.supplier ?? "—"}</TableCell>
                         <TableCell>{exp.categoryName ?? "—"}</TableCell>
-                        <TableCell>{formatCurrency(exp.amount)}</TableCell>
+                        <TableCell>
+                          {formatCurrency(exp.amount)}
+                          {vatContext && <InputVatNote vatAmount={exp.vatAmount} />}
+                        </TableCell>
                         <TableCell>
                           <ExpenseStatus exp={exp} today={today} />
                         </TableCell>

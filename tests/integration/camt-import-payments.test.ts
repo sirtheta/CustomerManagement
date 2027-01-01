@@ -222,6 +222,8 @@ describe("CAMT import actions against a real database", () => {
     expect(expenses[0].description).toBe("Swisscom AG – Rechnung März");
     expect(expenses[0].categoryId).toBe(category.categoryId);
     expect(expenses[0].date.toISOString().slice(0, 10)).toBe("2026-03-03");
+    // No guessed input tax: the list marks it as not recorded.
+    expect(expenses[0]).toMatchObject({ vatCode: null, vatPercent: null, vatAmount: null });
     // The money already left the account, so the expense is not an open supplier invoice.
     expect(expenses[0].paidDate?.toISOString().slice(0, 10)).toBe("2026-03-03");
     const linked = await db.prisma.bankTransaction.findUniqueOrThrow({ where: { id: ids[0] } });
