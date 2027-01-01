@@ -77,6 +77,12 @@ model Invoice {
   payments        Payment[]
   sentDocuments   SentDocument[]
   workEntries     WorkEntry[]
+  /// VAT number printed on the document; null = document without VAT.
+  vatNumber      String?
+  /// Service period, UTC midnight. The end decides the VAT rate; empty = document date.
+  serviceFrom    DateTime?
+  serviceTo      DateTime?
+  vatLines       DocumentVatLine[]
 
   @@unique([documentNumber])
   @@index([customerId])
@@ -177,6 +183,12 @@ model Quote {
   sentLogs       QuoteSentLog[]
   tasks          Task[]
   invoices       Invoice[]  @relation("QuoteInvoices")
+  /// VAT number printed on the document; null = document without VAT.
+  vatNumber      String?
+  /// Service period, UTC midnight. The end decides the VAT rate; empty = document date.
+  serviceFrom    DateTime?
+  serviceTo      DateTime?
+  vatLines       DocumentVatLine[]
 
   @@unique([documentNumber])
   @@index([customerId])
@@ -201,6 +213,9 @@ model Item {
   category    Category? @relation(fields: [categoryId], references: [categoryId])
   invoice     Invoice?  @relation(fields: [invoiceId], references: [id])
   quote       Quote?    @relation(fields: [quoteId], references: [id])
+  /// Both null on documents without VAT; the rate is fixed when the draft is saved.
+  vatCode     VatCode?
+  vatPercent  Decimal?
 
   @@index([invoiceId])
   @@index([quoteId])
@@ -226,6 +241,7 @@ model TemplateItem {
   quantity    Decimal
   categoryId  Int?
   template    InvoiceTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  vatCode     VatCode   @default(Normal)
 }
 
 enum SubscriptionInterval {
@@ -262,6 +278,7 @@ model Service {
   categoryId  Int?
   category    Category? @relation(fields: [categoryId], references: [categoryId])
   workEntries WorkEntry[]
+  vatCode     VatCode   @default(Normal)
 }
 
 model Category {
@@ -290,6 +307,10 @@ model Expense {
   category    Category? @relation(fields: [categoryId], references: [categoryId])
   receipts    ExpenseReceipt[]
   bankTransaction BankTransaction?
+  /// `amount` stays gross. vatAmount null = not recorded, 0 = deliberately no input tax.
+  vatCode     VatCode?
+  vatPercent  Decimal?
+  vatAmount   Decimal?
 
   @@index([date])
   @@index([categoryId])
@@ -383,6 +404,8 @@ model CompanyInformation {
   companyIBAN          String?
   companyLogo          Bytes?
   settings             ApplicationSettings?
+  /// Normalised as CHE-123.456.789; printed with the suffix MWST.
+  vatNumber            String?
 }
 
 /// Additional sender next to the company data (which act as the first profile).
@@ -441,6 +464,7 @@ model ApplicationSettings {
   pdfTheme                 Json?
   companyInformationId     Int                @unique
   companyInfo              CompanyInformation @relation(fields: [companyInformationId], references: [companyInformationId], onDelete: Cascade)
+  vatEnabled               Boolean            @default(false)
 }
 
 model PendingReminder {
@@ -620,4 +644,28 @@ model WorkEntry {
   @@index([customerId])
   @@index([date])
   @@index([invoiceId])
+}
+
+enum VatCode {
+  Normal
+  Reduced
+  Lodging
+  ZeroRated
+  Exempt
+}
+
+/// VAT of a document per code, as printed. Never recalculated; credit notes store it negative.
+model DocumentVatLine {
+  id         Int      @id @default(autoincrement())
+  invoiceId  Int?
+  quoteId    Int?
+  vatCode    VatCode
+  vatPercent Decimal
+  netAmount  Decimal
+  vatAmount  Decimal
+  invoice    Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  quote      Quote?   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, vatCode])
+  @@unique([quoteId, vatCode])
 }

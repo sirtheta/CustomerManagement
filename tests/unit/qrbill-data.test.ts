@@ -178,6 +178,9 @@ describe("QRBill data preparation", () => {
         customerId: 1,
         documentNumber: validInvoice.documentNumber,
         topic: "Hosting 2027",
+        vatNumber: null,
+        serviceFrom: null,
+        serviceTo: null,
         date: new Date(),
         dueDate: new Date(Date.now() + 30 * 86_400_000),
         version: 1,
@@ -255,6 +258,7 @@ describe("QRBill data preparation", () => {
         moduleAnalytics: true,
         moduleTimeTracking: true,
         roundTotalTo5Rappen: false,
+        vatEnabled: false,
         pdfTheme: null,
         companyInformationId: 1,
         companyInfo: {
@@ -270,6 +274,7 @@ describe("QRBill data preparation", () => {
           companyPhone: validCompany.companyPhone,
           companyIBAN: validCompany.companyIBAN,
           companyLogo: null,
+          vatNumber: null,
         },
       }
     );

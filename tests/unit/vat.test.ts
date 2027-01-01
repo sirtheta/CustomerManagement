@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { VatCode as PrismaVatCode } from "@prisma/client";
 import {
   calculateDocumentVat,
   feeVatPercent,
@@ -6,12 +7,17 @@ import {
   inputVatError,
   isUnusuallyHighInputVat,
   splitPayments,
+  VAT_CODES,
   type VatItem,
   vatPercentOn,
   VatRateMissingError,
   vatRatesFromLines,
   vatRatesOn,
 } from "@/lib/vat";
+
+it("lists exactly the codes of the Prisma enum", () => {
+  expect([...VAT_CODES].sort()).toEqual(Object.values(PrismaVatCode).sort());
+});
 
 describe("vatPercentOn", () => {
   it.each([
