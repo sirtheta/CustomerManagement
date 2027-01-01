@@ -8,6 +8,8 @@ import { documentLabel } from "@/lib/document-display";
 import { customerDisplayName } from "@/lib/customer-display";
 import { sumOpenAmount } from "@/lib/payments";
 import { INTERVAL_LABELS } from "@/lib/subscription-dates";
+import { loadVatContext } from "@/lib/vat-document";
+import { loadPaymentVat, totalPaymentVat } from "@/lib/vat-reporting";
 import { loadModules } from "@/lib/module-guard";
 import { hasRole, isEditorSession, requireSession } from "@/lib/permissions";
 import { hasSmtpSettings } from "@/lib/smtp";
@@ -24,6 +26,10 @@ export default async function DashboardPage() {
   const modules = await loadModules();
 
   const currentYear = new Date().getFullYear();
+  const currentYearRange = {
+    gte: new Date(`${currentYear}-01-01`),
+    lt: new Date(`${currentYear + 1}-01-01`),
+  };
 
   const [
     customerCount,
@@ -31,6 +37,8 @@ export default async function DashboardPage() {
     openQuotes,
     recentInvoices,
     currentYearRevenue,
+    currentYearVat,
+    vatContext,
     attention,
     scheduledSubscriptionCount,
     scheduledSubscriptions,
@@ -52,14 +60,11 @@ export default async function DashboardPage() {
       include: { customer: true },
     }),
     prisma.payment.aggregate({
-      where: {
-        date: {
-          gte: new Date(`${currentYear}-01-01`),
-          lt: new Date(`${currentYear + 1}-01-01`),
-        },
-      },
+      where: { date: currentYearRange },
       _sum: { amount: true },
     }),
+    loadPaymentVat(prisma, currentYearRange),
+    loadVatContext(),
     loadAttentionCounts(prisma, modules, canEdit),
     modules.subscriptions
       ? prisma.subscription.count({
@@ -195,9 +200,11 @@ export default async function DashboardPage() {
             </CardHeader>
             <CardContent>
               <p className="text-2xl 2xl:text-3xl font-bold break-words">
-                {formatCurrency(currentYearRevenue._sum.amount?.toNumber() ?? 0)}
+                {formatCurrency((currentYearRevenue._sum.amount?.toNumber() ?? 0) - totalPaymentVat(currentYearVat))}
               </p>
-              <p className="text-sm text-muted-foreground mt-1">Zahlungseingänge</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                Zahlungseingänge{(vatContext || currentYearVat.size > 0) && ", ohne MWST"}
+              </p>
             </CardContent>
           </Card>
         </Link>

@@ -10,6 +10,7 @@ import { CategoryBreakdownChart } from "./components/category-breakdown-chart";
 import { CategoryCombinedChart } from "./components/category-combined-chart";
 import { TopCustomersChart } from "./components/top-customers-chart";
 import { DrilldownDrawer } from "./components/drilldown-drawer";
+import { loadVatContext } from "@/lib/vat-document";
 import { requireModule } from "@/lib/module-guard";
 
 type Props = {
@@ -32,7 +33,8 @@ export default async function AnalyticsPage({ searchParams }: Props) {
     await searchParams;
   const parsed = parseInt(year ?? "", 10);
   const selectedYear = Number.isNaN(parsed) ? new Date().getFullYear() : parsed;
-  const data = await fetchAnalyticsData(selectedYear);
+  const [data, vatContext] = await Promise.all([fetchAnalyticsData(selectedYear), loadVatContext()]);
+  const withVat = vatContext !== null || data.hasVat;
 
   const drillMonthIndex = drillMonth !== undefined ? parseInt(drillMonth, 10) : undefined;
   const drillCustomerId = drillCustomer !== undefined ? parseInt(drillCustomer, 10) : undefined;
@@ -75,7 +77,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
           </CardHeader>
           <CardContent>
             <FitText value={formatCurrency(data.annualRevenue)} className="text-2xl font-bold tabular-nums" />
-            <p className="text-xs text-muted-foreground mt-1">Bezahlte Rechnungen</p>
+            <p className="text-xs text-muted-foreground mt-1">Bezahlte Rechnungen{withVat && ", ohne MWST"}</p>
           </CardContent>
         </Card>
 
@@ -90,6 +92,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
             <p className="text-xs text-muted-foreground mt-1">
               {data.outstandingCount}{" "}
               {data.outstandingCount === 1 ? "Rechnung" : "Rechnungen"}
+              {withVat && ", inkl. MWST"}
             </p>
           </CardContent>
         </Card>
@@ -102,7 +105,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
           </CardHeader>
           <CardContent>
             <FitText value={formatCurrency(data.avgInvoiceAmount)} className="text-2xl font-bold tabular-nums" />
-            <p className="text-xs text-muted-foreground mt-1">Ohne Entwürfe & Stornos</p>
+            <p className="text-xs text-muted-foreground mt-1">Ohne Entwürfe & Stornos{withVat && ", ohne MWST"}</p>
           </CardContent>
         </Card>
 
@@ -123,6 +126,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
         <CardHeader>
           <CardTitle className="text-base">
             Monatlicher Umsatz {data.selectedYear}
+            {withVat && " (ohne MWST)"}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -133,7 +137,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Einnahmen &amp; Ausgaben nach Kategorie</CardTitle>
+            <CardTitle className="text-base">Einnahmen &amp; Ausgaben nach Kategorie{withVat && " (ohne MWST)"}</CardTitle>
           </CardHeader>
           <CardContent>
             <CategoryBreakdownChart income={data.incomeByCategory} expenses={data.expensesByCategory} />
@@ -146,7 +150,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Top 5 Kunden</CardTitle>
+            <CardTitle className="text-base">Top 5 Kunden{withVat && " (ohne MWST)"}</CardTitle>
           </CardHeader>
           <CardContent>
             <TopCustomersChart data={data.topCustomers} />
@@ -158,6 +162,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
         <Suspense>
           <DrilldownDrawer
             year={selectedYear}
+            withVat={withVat}
             drillMonth={drillMonthIndex}
             drillStatus={drillStatus}
             drillCustomer={drillCustomerId}

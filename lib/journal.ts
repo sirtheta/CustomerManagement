@@ -3,6 +3,7 @@ import { buildCsv } from "@/lib/csv-export";
 import { customerDisplayName, type CustomerNameFields } from "@/lib/customer-display";
 import { documentLabel } from "@/lib/document-display";
 import { toRappen } from "@/lib/calculations";
+import { loadPaymentVat, type PaymentVat } from "@/lib/vat-reporting";
 
 type Money = { toNumber(): number };
 
@@ -18,6 +19,7 @@ export type JournalExpense = {
   date: Date;
   description: string;
   amount: Money;
+  vatAmount?: Money | null;
   category: { name: string } | null;
 };
 
@@ -29,8 +31,20 @@ export type JournalRow = {
   customer: string;
   category: string;
   text: string;
+  /** Gross. */
   amountRappen: number;
+  /** Tax contained in it; missing = invoice without VAT or expense without recorded input tax. */
+  vatRappen?: number;
 };
+
+export function journalNetRappen(row: JournalRow): number {
+  return row.amountRappen - (row.vatRappen ?? 0);
+}
+
+/** The year contains VAT, so its exports show it even after VAT was switched off. */
+export function journalHasVat(rows: JournalRow[]): boolean {
+  return rows.some((row) => row.vatRappen !== undefined);
+}
 
 const typeOrder = (t: JournalRow["type"]) => (t === "Einnahme" ? 0 : 1);
 
@@ -38,7 +52,11 @@ const typeOrder = (t: JournalRow["type"]) => (t === "Einnahme" ? 0 : 1);
  * Income is booked by payment date (Ist-Methode), expenses by expense date.
  * Sorted by date, Einnahme before Ausgabe on the same day, then by id.
  */
-export function buildJournal(payments: JournalPayment[], expenses: JournalExpense[]): JournalRow[] {
+export function buildJournal(
+  payments: JournalPayment[],
+  expenses: JournalExpense[],
+  paymentVat: PaymentVat = new Map()
+): JournalRow[] {
   const rows: JournalRow[] = [
     ...payments.map((p) => ({
       id: p.id,
@@ -49,6 +67,7 @@ export function buildJournal(payments: JournalPayment[], expenses: JournalExpens
       category: "",
       text: `Zahlung Rechnung ${documentLabel(p.invoice.documentNumber)}`,
       amountRappen: toRappen(p.amount),
+      vatRappen: paymentVat.get(p.id),
     })),
     ...expenses.map((e) => ({
       id: e.id,
@@ -59,6 +78,7 @@ export function buildJournal(payments: JournalPayment[], expenses: JournalExpens
       category: e.category?.name ?? "",
       text: e.description,
       amountRappen: toRappen(e.amount),
+      vatRappen: e.vatAmount ? toRappen(e.vatAmount) : undefined,
     })),
   ];
   return rows.sort(
@@ -70,7 +90,7 @@ export function buildJournal(payments: JournalPayment[], expenses: JournalExpens
 export async function fetchJournal(prisma: PrismaClient, year: number): Promise<JournalRow[]> {
   const yearStart = new Date(year, 0, 1);
   const yearEnd = new Date(year + 1, 0, 1);
-  const [payments, expenses] = await Promise.all([
+  const [payments, expenses, paymentVat] = await Promise.all([
     prisma.payment.findMany({
       where: { date: { gte: yearStart, lt: yearEnd } },
       select: {
@@ -87,17 +107,26 @@ export async function fetchJournal(prisma: PrismaClient, year: number): Promise<
     }),
     prisma.expense.findMany({
       where: { date: { gte: yearStart, lt: yearEnd } },
-      select: { id: true, date: true, description: true, amount: true, category: { select: { name: true } } },
+      select: { id: true, date: true, description: true, amount: true, vatAmount: true, category: { select: { name: true } } },
     }),
+    loadPaymentVat(prisma, { gte: yearStart, lt: yearEnd }),
   ]);
-  return buildJournal(payments, expenses);
+  return buildJournal(payments, expenses, paymentVat);
 }
 
 export const JOURNAL_HEADERS = ["Datum", "Beleg-Nr.", "Typ", "Kunde", "Kategorie", "Text", "Betrag (CHF)"];
 
-export function journalCsv(rows: JournalRow[]): string {
+const VAT_HEADERS = ["Netto (CHF)", "MWST (CHF)"];
+
+/** An expense without recorded input tax has an empty MWST column, 0.00 means deliberately none. */
+function vatColumns(row: JournalRow): string[] {
+  const vat = row.vatRappen === undefined && row.type === "Ausgabe" ? "" : ((row.vatRappen ?? 0) / 100).toFixed(2);
+  return [(journalNetRappen(row) / 100).toFixed(2), vat];
+}
+
+export function journalCsv(rows: JournalRow[], withVat = false): string {
   return buildCsv(
-    JOURNAL_HEADERS,
+    withVat ? [...JOURNAL_HEADERS, ...VAT_HEADERS] : JOURNAL_HEADERS,
     rows.map((r) => [
       r.date.toLocaleDateString("de-CH"),
       r.documentNumber,
@@ -106,6 +135,7 @@ export function journalCsv(rows: JournalRow[]): string {
       r.category,
       r.text,
       (r.amountRappen / 100).toFixed(2),
+      ...(withVat ? vatColumns(r) : []),
     ])
   );
 }

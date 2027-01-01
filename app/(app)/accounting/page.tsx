@@ -78,6 +78,8 @@ export default async function AccountingPage({ searchParams }: Props) {
     loadVatContext(),
   ]);
 
+  // A year with VAT stays readable after VAT was switched off.
+  const withVat = vatContext !== null || statement.incomeVat !== 0 || statement.inputVat !== 0;
   const openExpenses = expenses.filter((e) => e.paidDate === null);
   const openTotal = openExpenses.reduce((sum, e) => sum + e.amount, 0);
   const today = new Date().toISOString().slice(0, 10);
@@ -119,7 +121,12 @@ export default async function AccountingPage({ searchParams }: Props) {
           </CardHeader>
           <CardContent>
             <FitText value={formatCurrency(statement.totalIncome)} className="text-2xl font-bold tabular-nums" />
-            <p className="text-xs text-muted-foreground mt-1">Bezahlte Rechnungen</p>
+            <p className="text-xs text-muted-foreground mt-1">Bezahlte Rechnungen{withVat && ", ohne MWST"}</p>
+            {withVat && (
+              <p className="text-xs text-muted-foreground">
+                MWST auf Einnahmen (nach Zahlungseingang): {formatCurrency(statement.incomeVat)}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -131,6 +138,14 @@ export default async function AccountingPage({ searchParams }: Props) {
           </CardHeader>
           <CardContent>
             <FitText value={formatCurrency(statement.totalExpenses)} className="text-2xl font-bold tabular-nums" />
+            {withVat && (
+              <>
+                <p className="text-xs text-muted-foreground mt-1">Abzüglich erfasster Vorsteuer</p>
+                <p className="text-xs text-muted-foreground">
+                  Vorsteuer auf Ausgaben: {formatCurrency(statement.inputVat)}
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -148,14 +163,14 @@ export default async function AccountingPage({ searchParams }: Props) {
                 statement.netResult >= 0 ? "text-green-600 dark:text-green-400" : "text-destructive",
               )}
             />
-            <p className="text-xs text-muted-foreground mt-1">Einnahmen − Ausgaben</p>
+            <p className="text-xs text-muted-foreground mt-1">Einnahmen − Ausgaben{withVat && ", ohne MWST"}</p>
           </CardContent>
         </Card>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Gewinn &amp; Verlust {statement.selectedYear}</CardTitle>
+          <CardTitle className="text-base">Gewinn &amp; Verlust {statement.selectedYear}{withVat && " (ohne MWST)"}</CardTitle>
         </CardHeader>
         <CardContent>
           <ProfitLossChart data={statement.monthlyResults} />
@@ -164,7 +179,7 @@ export default async function AccountingPage({ searchParams }: Props) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Monatsübersicht {statement.selectedYear}</CardTitle>
+          <CardTitle className="text-base">Monatsübersicht {statement.selectedYear}{withVat && " (ohne MWST)"}</CardTitle>
         </CardHeader>
         <CardContent>
           {/* Phones: one line per month, so the result column is never cut off */}
@@ -245,7 +260,7 @@ export default async function AccountingPage({ searchParams }: Props) {
                       </CardLink>
                       <span className="font-semibold">{formatCurrency(exp.amount)}</span>
                     </div>
-                    {vatContext && <InputVatNote vatAmount={exp.vatAmount} />}
+                    {(vatContext || exp.vatAmount !== null) && <InputVatNote vatAmount={exp.vatAmount} />}
                     <p className="text-sm text-muted-foreground">
                       {formatDate(exp.date)}
                       {exp.supplier && ` · ${exp.supplier}`}
@@ -308,7 +323,7 @@ export default async function AccountingPage({ searchParams }: Props) {
                         <TableCell>{exp.categoryName ?? "—"}</TableCell>
                         <TableCell>
                           {formatCurrency(exp.amount)}
-                          {vatContext && <InputVatNote vatAmount={exp.vatAmount} />}
+                          {(vatContext || exp.vatAmount !== null) && <InputVatNote vatAmount={exp.vatAmount} />}
                         </TableCell>
                         <TableCell>
                           <ExpenseStatus exp={exp} today={today} />
@@ -351,6 +366,9 @@ export default async function AccountingPage({ searchParams }: Props) {
                       </CardLink>
                       <span className="font-semibold">{formatCurrency(inv.amount)}</span>
                     </div>
+                    {inv.vatAmount !== 0 && (
+                      <p className="text-xs text-muted-foreground">davon MWST {formatCurrency(inv.vatAmount)}</p>
+                    )}
                     <DocumentTopic topic={inv.topic} variant="card" />
                     <p className="text-sm text-muted-foreground">
                       {formatDate(inv.paidDate)} · {inv.customerName}
@@ -387,7 +405,14 @@ export default async function AccountingPage({ searchParams }: Props) {
                           <DocumentTopic topic={inv.topic} />
                         </TableCell>
                         <TableCell>{inv.customerName}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatCurrency(inv.amount)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatCurrency(inv.amount)}
+                          {inv.vatAmount !== 0 && (
+                            <span className="block text-xs text-muted-foreground">
+                              davon MWST {formatCurrency(inv.vatAmount)}
+                            </span>
+                          )}
+                        </TableCell>
                       </TableRow>
                     ))
                   )}

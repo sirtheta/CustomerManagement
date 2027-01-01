@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT:${url}`);
   }),
 }));
+vi.mock("@/lib/prisma", () => ({ default: { applicationSettings: { findFirst: vi.fn(async () => null) } } }));
 vi.mock("@/lib/journal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/journal")>()),
   fetchJournal: vi.fn(async () => []),

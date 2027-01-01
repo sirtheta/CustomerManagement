@@ -2,7 +2,8 @@ import type { PrismaClient } from "@prisma/client";
 import { buildCsv } from "@/lib/csv-export";
 import { verifyArchived } from "@/lib/document-archive";
 import { documentLabel } from "@/lib/document-display";
-import { fetchJournal, journalCsv, type JournalRow } from "@/lib/journal";
+import { fetchJournal, journalCsv, journalHasVat, journalNetRappen, type JournalRow } from "@/lib/journal";
+import { loadVatContext } from "@/lib/vat-document";
 import { fetchReceivables, type ReceivablesReport } from "@/lib/receivables";
 import { receivablesCsv } from "@/lib/receivables-csv";
 
@@ -47,13 +48,21 @@ export function overviewCsv(
   prev: ReceivablesReport,
   end: ReceivablesReport,
   prevLabel: string,
-  endLabel: string
+  endLabel: string,
+  withVat = false
 ): string {
   let income = 0;
+  let incomeVat = 0;
+  let inputVat = 0;
   const byCategory = new Map<string, number>();
   for (const row of journal) {
-    if (row.type === "Einnahme") income += row.amountRappen;
-    else byCategory.set(row.category, (byCategory.get(row.category) ?? 0) + row.amountRappen);
+    if (row.type === "Einnahme") {
+      income += journalNetRappen(row);
+      incomeVat += row.vatRappen ?? 0;
+    } else {
+      byCategory.set(row.category, (byCategory.get(row.category) ?? 0) + journalNetRappen(row));
+      inputVat += row.vatRappen ?? 0;
+    }
   }
   const expenses = [...byCategory.values()].reduce((s, v) => s + v, 0);
   // Named categories alphabetically, expenses without category last.
@@ -61,16 +70,25 @@ export function overviewCsv(
     ([a], [b]) => Number(a === "") - Number(b === "") || a.localeCompare(b, "de")
   );
 
+  const net = withVat ? " ohne MWST" : "";
+  const gross = withVat ? " inkl. MWST" : "";
+
   return buildCsv(
     ["Position", "Betrag (CHF)"],
     [
-      ["Einnahmen gesamt", chf(income)],
+      [`Einnahmen gesamt${net}`, chf(income)],
       ...categories.map(([name, rappen]) => [`Ausgaben ${name || "ohne Kategorie"}`, chf(rappen)]),
-      ["Ausgaben gesamt", chf(expenses)],
+      [`Ausgaben gesamt${net}`, chf(expenses)],
       ["Ergebnis", chf(income - expenses)],
-      [`Debitoren offen per ${prevLabel}`, chf(prev.totalOpenRappen)],
-      [`Debitoren offen per ${endLabel}`, chf(end.totalOpenRappen)],
-      ["Veränderung Debitoren", chf(end.totalOpenRappen - prev.totalOpenRappen)],
+      ...(withVat
+        ? [
+            ["MWST auf Einnahmen (nach Zahlungseingang)", chf(incomeVat)],
+            ["Vorsteuer auf Ausgaben", chf(inputVat)],
+          ]
+        : []),
+      [`Debitoren offen per ${prevLabel}${gross}`, chf(prev.totalOpenRappen)],
+      [`Debitoren offen per ${endLabel}${gross}`, chf(end.totalOpenRappen)],
+      [`Veränderung Debitoren${gross}`, chf(end.totalOpenRappen - prev.totalOpenRappen)],
     ]
   );
 }
@@ -120,7 +138,7 @@ async function selectDocuments(prisma: PrismaClient, year: number, openInvoiceId
   return { docs, unarchived };
 }
 
-function readme(year: number, now: Date, prevAsOf: Date, endAsOf: Date, s: PackageSummary): string {
+function readme(year: number, now: Date, prevAsOf: Date, endAsOf: Date, s: PackageSummary, withVat: boolean): string {
   const lines = [
     `Jahrespaket ${year}`,
     `Erstellt am ${fmtCh(now)}`,
@@ -132,6 +150,18 @@ function readme(year: number, now: Date, prevAsOf: Date, endAsOf: Date, s: Packa
     "- rechnungen/: die beim Versand archivierten Original-PDFs (Rechnungen, Mahnungen, Gutschriften), die im Jahr versendet wurden, im Jahr eine Zahlung hatten oder am Stichtag noch offen waren. Eine Rechnung über den Jahreswechsel liegt bewusst in beiden Jahrespaketen.",
     '- pruefsummen.csv: SHA-256 jeder PDF-Datei und ihr Status. "FEHLT" und "HASH ABWEICHEND" bedeuten, dass die Archivdatei nicht mehr vorhanden oder verändert ist und deshalb nicht im Paket liegt. "ohne archiviertes PDF" sind Rechnungen, die vor Einführung des Belegarchivs versendet wurden.',
     "",
+    ...(withVat
+      ? [
+          "MWST",
+          "- Journal: «Betrag (CHF)» ist inkl. MWST, «Netto (CHF)» ohne MWST. «MWST (CHF)» ist bei Einnahmen die geschuldete Steuer, bei Ausgaben die Vorsteuer. Leer bedeutet: Vorsteuer nicht erfasst, 0.00 bei einer Ausgabe: bewusst keine Vorsteuer.",
+          "- Jahresübersicht: Einnahmen, Ausgaben und Ergebnis ohne MWST. Ausgaben ohne erfasste Vorsteuer zählen mit dem vollen Betrag.",
+          "- Die MWST auf Einnahmen ist nach Zahlungseingang aufgeteilt (Teilzahlungen anteilig). Wer nach Rechnungsstellung abrechnet, verwendet den CSV-Export der Rechnungen.",
+          "- Offene Posten und Debitoren sind inkl. MWST.",
+          "- Mahngebühren und Verzugszinsen werden nicht verbucht und sind nicht enthalten, auch nicht die MWST in der Mahngebühr.",
+          "- Diese Zahlen sind eine Grundlage, keine fertige MWST-Abrechnung.",
+          "",
+        ]
+      : []),
     "Hinweise",
     `- Stichtag der Debitoren am Ende: ${fmtCh(endAsOf)}.`,
     "- Nicht enthalten: Privatentnahmen und -einlagen, Kreditoren (offene Lieferantenrechnungen), der Name des Lieferanten bei Ausgaben, Belege zu Ausgaben und Offerten.",
@@ -166,14 +196,16 @@ export async function buildYearPackage(
   };
 
   const { prev, end } = stichtage(year, now);
-  const [journal, prevReport, endReport] = await Promise.all([
+  const [journal, prevReport, endReport, vatContext] = await Promise.all([
     fetchJournal(prisma, year),
     fetchReceivables(prisma, prev),
     fetchReceivables(prisma, end),
+    loadVatContext(prisma),
   ]);
+  const withVat = vatContext !== null || journalHasVat(journal);
 
-  await push(`journal-${year}.csv`, journalCsv(journal));
-  await push(`jahresuebersicht-${year}.csv`, overviewCsv(journal, prevReport, endReport, fmtCh(prev), fmtCh(end)));
+  await push(`journal-${year}.csv`, journalCsv(journal, withVat));
+  await push(`jahresuebersicht-${year}.csv`, overviewCsv(journal, prevReport, endReport, fmtCh(prev), fmtCh(end), withVat));
   await push(`offene-posten-${iso(prev)}.csv`, receivablesCsv(prevReport));
   await push(`offene-posten-${iso(end)}.csv`, receivablesCsv(endReport));
 
@@ -205,6 +237,6 @@ export async function buildYearPackage(
   }
 
   await push("pruefsummen.csv", buildCsv(["Datei", "SHA-256", "Grösse (Bytes)", "Status"], checksums));
-  await push("LIESMICH.txt", readme(year, now, prev, end, summary));
+  await push("LIESMICH.txt", readme(year, now, prev, end, summary, withVat));
   return summary;
 }

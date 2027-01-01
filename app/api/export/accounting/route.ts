@@ -5,7 +5,8 @@ import { csvResponse } from "@/lib/csv-export";
 import { auth } from "@/lib/auth";
 import { hasRole } from "@/lib/permissions";
 import { UserRole } from "@prisma/client";
-import { fetchJournal, journalCsv } from "@/lib/journal";
+import { fetchJournal, journalCsv, journalHasVat } from "@/lib/journal";
+import { loadVatContext } from "@/lib/vat-document";
 import { moduleDisabledResponse } from "@/lib/module-guard";
 
 export async function GET(request: Request) {
@@ -21,7 +22,8 @@ export async function GET(request: Request) {
   const parsedYear = yearParam ? parseInt(yearParam, 10) : NaN;
   const year = Number.isInteger(parsedYear) ? parsedYear : new Date().getFullYear();
 
-  const journal = await fetchJournal(prisma, year);
+  const [journal, vatContext] = await Promise.all([fetchJournal(prisma, year), loadVatContext(prisma)]);
+  const withVat = vatContext !== null || journalHasVat(journal);
   const today = new Date().toISOString().slice(0, 10);
-  return csvResponse(journalCsv(journal), `accounting-${today}.csv`);
+  return csvResponse(journalCsv(journal, withVat), `accounting-${today}.csv`);
 }

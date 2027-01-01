@@ -20,6 +20,8 @@ const MONTH_NAMES = [
 
 type Props = {
   year: number;
+  /** Marks the amounts as "ohne MWST". */
+  withVat?: boolean;
   drillMonth?: number;
   drillStatus?: string;
   drillCustomer?: number;
@@ -83,11 +85,13 @@ function EmptyState({ text }: { text: string }) {
 
 async function InvoiceDrilldown({
   year,
+  withVat,
   drillMonth,
   drillStatus,
   drillCustomer,
 }: {
   year: number;
+  withVat?: boolean;
   drillMonth?: number;
   drillStatus?: string;
   drillCustomer?: number;
@@ -110,7 +114,7 @@ async function InvoiceDrilldown({
 
   return (
     <DrilldownLayout
-      label={label}
+      label={withVat ? `${label} · ohne MWST` : label}
       title={title}
       footer={
         invoices.length > 0 && (
@@ -175,10 +179,12 @@ async function InvoiceDrilldown({
 
 async function IncomeCategoryDrilldown({
   year,
+  withVat,
   categoryId,
   categoryName,
 }: {
   year: number;
+  withVat?: boolean;
   categoryId: number | null;
   categoryName: string;
 }) {
@@ -186,7 +192,7 @@ async function IncomeCategoryDrilldown({
   const total = items.reduce((sum, item) => sum + item.totalAmount, 0);
 
   return (
-    <DrilldownLayout label="Kategorie · Einnahmen" title={categoryName}
+    <DrilldownLayout label={withVat ? "Kategorie · Einnahmen ohne MWST" : "Kategorie · Einnahmen"} title={categoryName}
       footer={
         items.length > 0 && (
           <div className="px-5 py-3 border-t bg-muted/30 shrink-0 flex justify-between items-center">
@@ -236,10 +242,12 @@ async function IncomeCategoryDrilldown({
 
 async function ExpenseCategoryDrilldown({
   year,
+  withVat,
   categoryId,
   categoryName,
 }: {
   year: number;
+  withVat?: boolean;
   categoryId: number | null;
   categoryName: string;
 }) {
@@ -247,7 +255,7 @@ async function ExpenseCategoryDrilldown({
   const total = expenses.reduce((sum, exp) => sum + exp.amount, 0);
 
   return (
-    <DrilldownLayout label="Kategorie · Ausgaben" title={categoryName}
+    <DrilldownLayout label={withVat ? "Kategorie · Ausgaben ohne MWST" : "Kategorie · Ausgaben"} title={categoryName}
       footer={
         expenses.length > 0 && (
           <div className="px-5 py-3 border-t bg-muted/30 shrink-0 flex justify-between items-center">
@@ -291,10 +299,12 @@ async function ExpenseCategoryDrilldown({
 
 async function CombinedCategoryDrilldown({
   year,
+  withVat,
   categoryId,
   categoryName,
 }: {
   year: number;
+  withVat?: boolean;
   categoryId: number | null;
   categoryName: string;
 }) {
@@ -307,7 +317,7 @@ async function CombinedCategoryDrilldown({
 
   return (
     <DrilldownLayout
-      label="Kategorie · Einnahmen &amp; Ausgaben"
+      label={withVat ? "Kategorie · Einnahmen & Ausgaben ohne MWST" : "Kategorie · Einnahmen & Ausgaben"}
       title={categoryName}
       footer={
         (items.length > 0 || expenses.length > 0) && (
@@ -392,6 +402,7 @@ async function CombinedCategoryDrilldown({
 
 export async function DrilldownDrawer({
   year,
+  withVat,
   drillMonth,
   drillStatus,
   drillCustomer,
@@ -406,6 +417,7 @@ export async function DrilldownDrawer({
     return (
       <CombinedCategoryDrilldown
         year={year}
+        withVat={withVat}
         categoryId={drillCombinedCategory}
         categoryName={drillCombinedCategoryName ?? "Kategorie"}
       />
@@ -415,6 +427,7 @@ export async function DrilldownDrawer({
     return (
       <IncomeCategoryDrilldown
         year={year}
+        withVat={withVat}
         categoryId={drillIncomeCategory}
         categoryName={drillIncomeCategoryName ?? "Kategorie"}
       />
@@ -424,12 +437,13 @@ export async function DrilldownDrawer({
     return (
       <ExpenseCategoryDrilldown
         year={year}
+        withVat={withVat}
         categoryId={drillExpenseCategory}
         categoryName={drillExpenseCategoryName ?? "Kategorie"}
       />
     );
   }
   return (
-    <InvoiceDrilldown year={year} drillMonth={drillMonth} drillStatus={drillStatus} drillCustomer={drillCustomer} />
+    <InvoiceDrilldown year={year} withVat={withVat} drillMonth={drillMonth} drillStatus={drillStatus} drillCustomer={drillCustomer} />
   );
 }
