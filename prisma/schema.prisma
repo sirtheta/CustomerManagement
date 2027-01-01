@@ -546,6 +546,7 @@ enum Unit {
   Kilometer
   Kilogram
   Liter
+  KilowattHour
 }
 
 model BankStatementImport {

@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrency } from "@/lib/utils";
+import { formatUnitPrice } from "@/lib/utils";
 import { UNIT_LABELS } from "@/lib/units";
 import { SearchInput } from "@/components/search-input";
 import { SortableColumn } from "@/components/ui/sortable-column";
@@ -111,7 +111,7 @@ export default async function ServicesPage({ searchParams }: Props) {
                 {s.category?.name ?? "—"} · {UNIT_LABELS[s.unit]}
               </p>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold">{formatCurrency(s.unitPrice.toNumber())}</span>
+                <span className="text-sm font-semibold">{formatUnitPrice(s.unitPrice.toNumber())}</span>
                 {canEdit && (
                   <Button
                     variant="outline"
@@ -180,7 +180,7 @@ export default async function ServicesPage({ searchParams }: Props) {
                   </TableCell>
                   <TableCell>{s.category?.name ?? "—"}</TableCell>
                   <TableCell>{UNIT_LABELS[s.unit]}</TableCell>
-                  <TableCell>{formatCurrency(s.unitPrice.toNumber())}</TableCell>
+                  <TableCell>{formatUnitPrice(s.unitPrice.toNumber())}</TableCell>
                   <TableCell>
                     <Badge variant={activeBadge(s.isActive).variant}>{activeBadge(s.isActive).label}</Badge>
                   </TableCell>

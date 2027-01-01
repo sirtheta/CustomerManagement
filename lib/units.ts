@@ -23,6 +23,7 @@ const UNIT_INFO: Record<Unit, UnitInfo> = {
   Kilometer: { label: "Kilometer", short: "km", pdf: "km" },
   Kilogram: { label: "Kilogramm", short: "kg", pdf: "kg" },
   Liter: { label: "Liter", short: "Liter", pdf: "Liter" },
+  KilowattHour: { label: "Kilowattstunde (kWh)", short: "kWh", pdf: "kWh" },
 };
 
 /**
@@ -43,6 +44,7 @@ export const UNIT_VALUES = [
   "Kilometer",
   "Kilogram",
   "Liter",
+  "KilowattHour",
 ] as const satisfies readonly Unit[];
 
 export const UNIT_LABELS: Record<Unit, string> = Object.fromEntries(

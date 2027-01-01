@@ -15,6 +15,19 @@ export function formatCurrency(amount: number | string, locale = "de-CH") {
   return value < 0 && Math.abs(value) >= 0.005 ? `-${formatted}` : formatted;
 }
 
+/** Most decimals shown for a unit price (e.g. electricity at CHF 0.27025 per kWh). */
+export const UNIT_PRICE_MAX_DECIMALS = 5;
+
+/** Price per unit: at least two decimals, more only if the price has them. Amounts use `formatCurrency`. */
+export function formatUnitPrice(price: number, locale = "de-CH") {
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "CHF",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: UNIT_PRICE_MAX_DECIMALS,
+  }).format(price);
+}
+
 // The container runs in UTC unless TZ is set; timestamps are shown in Swiss time regardless.
 const SWISS_TIME_ZONE = "Europe/Zurich";
 
