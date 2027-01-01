@@ -17,6 +17,11 @@ const FLASH_MESSAGES: Record<string, string> = {
   "expense-deleted": "Ausgabe gelöscht",
 };
 
+/** Messages that need a second look: shown as a warning and for longer. */
+const FLASH_WARNINGS: Record<string, string> = {
+  "vat-recalculated": "MWST neu berechnet: Der Betrag weicht von der Offerte ab. Bitte prüfen.",
+};
+
 /** Shows the toast named in `?flash=` once and removes the parameter from the URL. */
 export function FlashToast() {
   const params = useSearchParams();
@@ -28,6 +33,8 @@ export function FlashToast() {
     if (!flash) return;
     const message = FLASH_MESSAGES[flash];
     if (message) toast.success(message, { id: flash });
+    const warning = FLASH_WARNINGS[flash];
+    if (warning) toast.warning(warning, { id: flash, duration: 15_000 });
     const next = new URLSearchParams(params.toString());
     next.delete("flash");
     const query = next.toString();

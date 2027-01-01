@@ -27,6 +27,17 @@ export function addInterval(date: Date, interval: SubscriptionIntervalName): Dat
   return result;
 }
 
+/**
+ * First and last day billed by an invoice due at `start` (local time), as UTC midnight like every
+ * stored calendar day. The matching text is `subscriptionPeriodLabel`.
+ */
+export function subscriptionPeriod(start: Date, interval: SubscriptionIntervalName): { from: Date; to: Date } {
+  const next = addInterval(start, interval);
+  const utcDay = (date: Date, offset = 0) =>
+    new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() + offset));
+  return { from: utcDay(start), to: utcDay(next, -1) };
+}
+
 /** Advances at least once and keeps going until the date lies after `today` (catch-up after downtime). */
 export function advancePast(date: Date, interval: SubscriptionIntervalName, today: Date): Date {
   let next = addInterval(date, interval);

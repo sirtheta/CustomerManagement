@@ -18,6 +18,7 @@ import { formatCurrency } from "@/lib/utils";
 import { logAudit } from "@/lib/audit";
 import { mailNotConfiguredError } from "@/lib/smtp";
 import logger from "@/lib/logger";
+import { vatContextOf, vatDraftBlocker } from "@/lib/vat-document";
 
 const log = logger.child({ module: "pending-email-send" });
 
@@ -65,7 +66,7 @@ async function sendLocked(input: {
     where: { id },
     include: {
       invoice: {
-        include: { customer: true, senderProfile: true, items: { orderBy: { id: "asc" } } },
+        include: { customer: true, senderProfile: true, vatLines: true, items: { orderBy: { id: "asc" } } },
       },
     },
   });
@@ -83,6 +84,8 @@ async function sendLocked(input: {
   const mailError = mailNotConfiguredError(settings);
   if (mailError) return { error: mailError };
   if (!isValidRecipient(to)) return { error: INVALID_RECIPIENT_ERROR };
+  const vatError = vatDraftBlocker(pending.invoice, vatContextOf(settings));
+  if (vatError) return { error: vatError };
 
   let documentNumber: string;
   try {

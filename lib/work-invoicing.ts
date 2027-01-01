@@ -6,6 +6,9 @@ import { assertCustomerActive } from "@/lib/customer-archive";
 import { effectivePaymentTermDays } from "@/lib/customer-billing";
 import { addDays, swissDateString, swissToday } from "@/lib/date";
 import { loadTotalOptions } from "@/lib/total-options";
+import { applyVat, vatRatesOn, VatRateMissingError, type StoredVat } from "@/lib/vat";
+import { loadVatContext } from "@/lib/vat-document";
+import type { DocumentItem } from "@/lib/form-parsers";
 import { billingTotal, buildBillingLines, toItemData, type BillableService } from "@/lib/work-billing";
 
 export class WorkBillingError extends Error {}
@@ -69,14 +72,15 @@ export async function createInvoiceFromWorkEntries(
   const services: Record<number, BillableService> = Object.fromEntries(
     serviceRows.map((s) => [
       s.id,
-      { name: s.name, description: s.description, unit: s.unit, unitPrice: Number(s.unitPrice), categoryId: s.categoryId },
+      { name: s.name, description: s.description, unit: s.unit, unitPrice: Number(s.unitPrice), categoryId: s.categoryId, vatCode: s.vatCode },
     ])
   );
 
-  const [customer, settings, totalOptions] = await Promise.all([
+  const [customer, settings, totalOptions, vatContext] = await Promise.all([
     prisma.customer.findUnique({ where: { customerId }, select: { paymentTermDays: true } }),
     prisma.applicationSettings.findFirst({ select: { defaultPaymentTermDays: true } }),
     loadTotalOptions(),
+    loadVatContext(),
   ]);
   const termDays = effectivePaymentTermDays(customer, settings?.defaultPaymentTermDays ?? 30);
 
@@ -92,18 +96,39 @@ export async function createInvoiceFromWorkEntries(
     services
   );
 
+  // Entries are sorted by date, so the first and last span the billed period.
+  const firstDay = entries[0].date;
+  const lastDay = entries[entries.length - 1].date;
+  let billed: { items: DocumentItem[]; totalAmount: number; vat: StoredVat };
+  if (vatContext) {
+    try {
+      billed = applyVat({
+        items: lines.map((line) => ({ ...toItemData(line), vatCode: line.vatCode ?? "Normal" })),
+        discountPercent: 0,
+        vatNumber: vatContext.vatNumber,
+        rates: vatRatesOn(lastDay),
+        options: totalOptions,
+      });
+    } catch (err) {
+      if (err instanceof VatRateMissingError) throw new WorkBillingError(err.message);
+      throw err;
+    }
+  } else {
+    billed = { items: lines.map(toItemData), totalAmount: billingTotal(lines, totalOptions), vat: null };
+  }
+
   const { id } = await createDocumentWithItems(
     {
       kind: "invoice",
       customerId,
-      // Entries are sorted by date, so the first and last span the billed months.
-      topic: workEntriesTopic(entries[0].date, entries[entries.length - 1].date),
+      topic: workEntriesTopic(firstDay, lastDay),
       customUserText: null,
       date: swissToday(),
       dueDate: new Date(`${addDays(swissDateString(), termDays)}T00:00:00.000Z`),
-      totalAmount: billingTotal(lines, totalOptions),
+      ...billed,
+      serviceFrom: vatContext ? firstDay : null,
+      serviceTo: vatContext ? lastDay : null,
       discountPercent: 0,
-      items: lines.map(toItemData),
     },
     {
       // Claim the entries inside the invoice transaction: a concurrent second billing, or an entry

@@ -6,7 +6,9 @@ import { ANALYTICS_CACHE_TAG } from "@/lib/cache-tags";
 import { assignDocumentNumber } from "@/lib/document-number";
 import { fillDocumentNumber } from "@/lib/document-display";
 import type { DocumentKind } from "@/lib/document-number";
-import { type ItemData } from "@/components/items-editor-schema";
+import type { DocumentItem } from "@/lib/form-parsers";
+import { vatLineColumns, type StoredVat } from "@/lib/vat";
+import { loadVatContext, vatDraftBlocker } from "@/lib/vat-document";
 import { saveItemsToCatalog } from "@/lib/service-catalog";
 import { generateQuotePdf } from "@/lib/pdf/invoice-pdf";
 import { sendQuoteEmail } from "@/lib/email";
@@ -43,7 +45,8 @@ async function createItems(
   tx: Prisma.TransactionClient,
   kind: DocumentKind,
   documentId: number,
-  items: ItemData[]
+  items: DocumentItem[],
+  vat: StoredVat
 ) {
   if (items.length === 0) return;
   await tx.item.createMany({
@@ -58,6 +61,7 @@ async function createItems(
       totalAmount: item.totalAmount,
       customText: item.customText || null,
       categoryId: item.categoryId,
+      ...(vat ? { vatCode: item.vatCode, vatPercent: item.vatPercent } : {}),
     })),
   });
 }
@@ -76,10 +80,26 @@ export type DocumentInput = {
   validUntil?: Date;
   totalAmount: number;
   discountPercent: number;
-  items: ItemData[];
+  items: DocumentItem[];
+  /** VAT number and lines to store; null = document without VAT. Required so no caller forgets it. */
+  vat: StoredVat;
+  /** Service period (UTC midnight), only on documents with VAT. */
+  serviceFrom: Date | null;
+  serviceTo: Date | null;
   /** Selected sender profile; `null` = company data. On update, `undefined` leaves it unchanged. */
   senderProfileId?: number | null;
 };
+
+/** VAT columns of the document; the lines are written nested, in the same transaction. */
+function vatColumns(input: Pick<DocumentInput, "vat" | "serviceFrom" | "serviceTo">) {
+  return {
+    vatNumber: input.vat?.vatNumber ?? null,
+    serviceFrom: input.serviceFrom,
+    serviceTo: input.serviceTo,
+  };
+}
+
+const vatLineRows = (vat: StoredVat) => (vat?.lines ?? []).map(vatLineColumns);
 
 export type CreateDocumentOptions = {
   /** Runs inside the creating transaction once the document and its items exist; throw to roll everything back. */
@@ -105,6 +125,8 @@ export async function createDocumentWithItems(
           totalAmount: input.totalAmount,
           discountPercent: input.discountPercent,
           senderProfileId: input.senderProfileId ?? null,
+          ...vatColumns(input),
+          vatLines: { create: vatLineRows(input.vat) },
           state: "Draft",
         },
       });
@@ -121,6 +143,8 @@ export async function createDocumentWithItems(
           totalAmount: input.totalAmount,
           discountPercent: input.discountPercent,
           senderProfileId: input.senderProfileId ?? null,
+          ...vatColumns(input),
+          vatLines: { create: vatLineRows(input.vat) },
           state: "Draft",
         },
       });
@@ -128,7 +152,7 @@ export async function createDocumentWithItems(
     }
 
     await saveItemsToCatalog(tx, input.items);
-    await createItems(tx, input.kind, documentId, input.items);
+    await createItems(tx, input.kind, documentId, input.items, input.vat);
     await options.onCreated?.(tx, documentId);
     return documentId;
   });
@@ -165,6 +189,8 @@ export async function updateDocumentWithItems(
           totalAmount: input.totalAmount,
           discountPercent: input.discountPercent,
           ...(input.senderProfileId !== undefined ? { senderProfileId: input.senderProfileId } : {}),
+          ...vatColumns(input),
+          vatLines: { deleteMany: {}, create: vatLineRows(input.vat) },
           version: { increment: 1 },
         },
       });
@@ -182,13 +208,15 @@ export async function updateDocumentWithItems(
           totalAmount: input.totalAmount,
           discountPercent: input.discountPercent,
           ...(input.senderProfileId !== undefined ? { senderProfileId: input.senderProfileId } : {}),
+          ...vatColumns(input),
+          vatLines: { deleteMany: {}, create: vatLineRows(input.vat) },
           version: { increment: 1 },
         },
       });
     }
 
     await saveItemsToCatalog(tx, input.items);
-    await createItems(tx, input.kind, id, input.items);
+    await createItems(tx, input.kind, id, input.items, input.vat);
   });
 }
 
@@ -213,12 +241,14 @@ export async function sendDocument(input: SendDocumentInput): Promise<SendDocume
 
   const quote = await defaultPrisma.quote.findUnique({
     where: { id: input.id },
-    include: { customer: true, senderProfile: true, items: { orderBy: { id: "asc" } } },
+    include: { customer: true, senderProfile: true, vatLines: true, items: { orderBy: { id: "asc" } } },
   });
   if (!quote) return { error: "Offerte nicht gefunden." };
   if (!isValidRecipient(input.to)) return { error: INVALID_RECIPIENT_ERROR };
   const mailError = mailNotConfiguredError(settings);
   if (mailError) return { error: mailError };
+  const vatError = vatDraftBlocker(quote, await loadVatContext());
+  if (vatError) return { error: vatError };
 
   let documentNumber: string;
   try {
@@ -287,6 +317,7 @@ async function sendInvoiceLocked(input: SendDocumentInput, settings: DispatchSet
     include: {
       customer: true,
       senderProfile: true,
+      vatLines: true,
       items: { orderBy: { id: "asc" } },
       creditNoteFor: { select: { documentNumber: true } },
     },
@@ -304,6 +335,8 @@ async function sendInvoiceLocked(input: SendDocumentInput, settings: DispatchSet
   if (mailError) return { error: mailError };
   if (invoice.items.length === 0) return { error: INVOICE_WITHOUT_ITEMS_ERROR };
   if (!isValidRecipient(input.to)) return { error: INVALID_RECIPIENT_ERROR };
+  const vatError = vatDraftBlocker(invoice, await loadVatContext());
+  if (vatError) return { error: vatError };
 
   // Drafts are not counted when a credit note is saved, so this is the real
   // enforcement of the credit limit. It must run before a number is assigned.

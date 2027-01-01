@@ -145,6 +145,68 @@ export function calculateDocumentVat(
   return { lines, netRappen, vatRappen, roundingRappen: totalRappen - grossRappen, totalRappen };
 }
 
+export type StoredVat = { vatNumber: string; lines: VatLine[] } | null;
+
+/**
+ * Totals, rates per item and VAT lines of a document that is about to be stored. The total is in
+ * francs, like everywhere outside this file.
+ */
+export function applyVat<T extends VatItem>(input: {
+  items: T[];
+  discountPercent: number;
+  vatNumber: string;
+  rates: VatRates;
+  options: TotalOptions;
+}): { items: (T & { vatPercent: number })[]; totalAmount: number; vat: NonNullable<StoredVat> } {
+  const { lines, totalRappen } = calculateDocumentVat(
+    input.items,
+    input.discountPercent,
+    input.rates,
+    input.options
+  );
+  return {
+    // Every code of an item has a rate here, calculateDocumentVat throws otherwise.
+    items: input.items.map((item) => ({ ...item, vatPercent: input.rates[item.vatCode]! })),
+    totalAmount: totalRappen / 100,
+    vat: { vatNumber: input.vatNumber, lines },
+  };
+}
+
+/** The day that decides the rate: end of the service, otherwise the document date. */
+export function vatDateOf(doc: { date: Date; serviceTo: Date | null }): Date {
+  return doc.serviceTo ?? doc.date;
+}
+
+type Decimalish = { toNumber(): number };
+export type StoredVatLine = {
+  vatCode: VatCode;
+  vatPercent: Decimalish;
+  netAmount: Decimalish;
+  vatAmount: Decimalish;
+};
+
+/** Stored lines (Prisma decimals in francs) as plain numbers, in the order of `VAT_CODES`. */
+export function storedVatLines(rows: StoredVatLine[]): VatLine[] {
+  return rows
+    .map((row) => ({
+      vatCode: row.vatCode,
+      vatPercent: row.vatPercent.toNumber(),
+      netRappen: toRappen(row.netAmount),
+      vatRappen: toRappen(row.vatAmount),
+    }))
+    .sort((a, b) => VAT_CODES.indexOf(a.vatCode) - VAT_CODES.indexOf(b.vatCode));
+}
+
+/** Counterpart of `storedVatLines`: the columns of a `DocumentVatLine`. */
+export function vatLineColumns(line: VatLine) {
+  return {
+    vatCode: line.vatCode,
+    vatPercent: line.vatPercent,
+    netAmount: line.netRappen / 100,
+    vatAmount: line.vatRappen / 100,
+  };
+}
+
 /** The rates printed on a document: a credit note uses those of its original, never today's. */
 export function vatRatesFromLines(lines: { vatCode: VatCode; vatPercent: number }[]): VatRates {
   return Object.fromEntries(lines.map((line) => [line.vatCode, line.vatPercent]));

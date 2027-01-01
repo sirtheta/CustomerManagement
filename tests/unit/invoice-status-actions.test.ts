@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({
   default: {
+    applicationSettings: { findFirst: vi.fn() },
     invoice: {
       findUnique: vi.fn(),
       update: vi.fn(),

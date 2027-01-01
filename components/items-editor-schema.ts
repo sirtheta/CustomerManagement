@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { UNIT_VALUES } from "@/lib/units";
+import { VAT_CODES } from "@/lib/vat";
 
 export const itemDataSchema = z.object({
   name: z.string(),
@@ -14,6 +15,8 @@ export const itemDataSchema = z.object({
   isCustom: z.boolean().optional(),
   saveToCatalog: z.boolean().optional(),
   includeDescription: z.boolean().optional(),
+  /** Only the code: rate and tax are always determined by the server. */
+  vatCode: z.enum(VAT_CODES).nullish(),
 });
 
 export type ItemData = z.infer<typeof itemDataSchema>;

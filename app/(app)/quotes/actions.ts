@@ -9,8 +9,10 @@ import { redirect } from "next/navigation";
 import { QuoteState } from "@prisma/client";
 import { requireAdmin, requireEditor } from "@/lib/permissions";
 import { assignDocumentNumber } from "@/lib/document-number";
-import { type ItemData } from "@/components/items-editor-schema";
-import { parseDocumentItems } from "@/lib/form-parsers";
+import { parseDocumentItems, type ParsedItems } from "@/lib/form-parsers";
+import { calculateInvoiceTotal, toRappen } from "@/lib/calculations";
+import { applyVat, vatDateOf, vatLineColumns, vatRatesOn, VatRateMissingError } from "@/lib/vat";
+import { isVatCurrent, loadVatContext, resolveFormVat, vatDraftBlocker } from "@/lib/vat-document";
 import { DocumentItemsError } from "@/lib/document-items-error";
 import { loadTotalOptions } from "@/lib/total-options";
 import { logAudit } from "@/lib/audit";
@@ -56,12 +58,14 @@ export async function createQuote(
   const sender = await resolveSenderProfileId(prisma, formData.get("senderProfileId"));
   if (sender.error !== undefined) return { error: sender.error };
 
-  let items: ItemData[];
-  let totalAmount: number;
-  let discountPercent: number;
+  const date = new Date(dateRaw);
+  const formVat = await resolveFormVat(formData, date);
+  if ("error" in formVat) return { error: formVat.error };
+
+  let parsed: ParsedItems;
   const totalOptions = await loadTotalOptions();
   try {
-    ({ items, totalAmount, discountPercent } = parseDocumentItems(formData, totalOptions));
+    parsed = parseDocumentItems(formData, { ...totalOptions, vat: formVat.vat });
   } catch (err) {
     log.error({ err }, "createQuote: invalid items JSON");
     return { error: err instanceof DocumentItemsError ? err.message : "Ungültige Positionsdaten." };
@@ -75,11 +79,11 @@ export async function createQuote(
       topic: normalizeTopic(formData.get("topic")),
       customUserText: customUserText || null,
       closingText: closingText || null,
-      date: new Date(dateRaw),
+      date,
       validUntil: new Date(validUntilRaw),
-      totalAmount,
-      discountPercent,
-      items,
+      ...parsed,
+      serviceFrom: formVat.serviceFrom,
+      serviceTo: formVat.serviceTo,
       senderProfileId: sender.id,
     }));
   } catch (err) {
@@ -118,12 +122,14 @@ export async function updateQuote(
   const sender = await resolveSenderProfileId(prisma, formData.get("senderProfileId"), existing.senderProfileId);
   if (sender.error !== undefined) return { error: sender.error };
 
-  let items: ItemData[];
-  let totalAmount: number;
-  let discountPercent: number;
+  const date = new Date(dateRaw);
+  const formVat = await resolveFormVat(formData, date);
+  if ("error" in formVat) return { error: formVat.error };
+
+  let parsed: ParsedItems;
   const totalOptions = await loadTotalOptions();
   try {
-    ({ items, totalAmount, discountPercent } = parseDocumentItems(formData, totalOptions));
+    parsed = parseDocumentItems(formData, { ...totalOptions, vat: formVat.vat });
   } catch (err) {
     log.error({ id, err }, "updateQuote: invalid items JSON");
     return { error: err instanceof DocumentItemsError ? err.message : "Ungültige Positionsdaten." };
@@ -136,11 +142,11 @@ export async function updateQuote(
       topic: normalizeTopic(formData.get("topic")),
       customUserText: customUserText || null,
       closingText: closingText || null,
-      date: new Date(dateRaw),
+      date,
       validUntil: new Date(validUntilRaw),
-      totalAmount,
-      discountPercent,
-      items,
+      ...parsed,
+      serviceFrom: formVat.serviceFrom,
+      serviceTo: formVat.serviceTo,
       senderProfileId: sender.id,
     });
   } catch (err) {
@@ -155,18 +161,30 @@ export async function updateQuote(
 export async function updateQuoteStatus(
   id: number,
   state: QuoteState
-): Promise<void> {
+): Promise<{ error?: string }> {
   const session = await requireEditor();
   await requireModule("quotes");
-  const current = await prisma.quote.findUnique({ where: { id }, select: { state: true, documentNumber: true },
+  const current = await prisma.quote.findUnique({
+    where: { id },
+    select: {
+      state: true,
+      documentNumber: true,
+      date: true,
+      serviceTo: true,
+      vatNumber: true,
+      vatLines: { select: { vatCode: true, vatPercent: true } },
+    },
   });
-  if (!current) return;
+  if (!current) return { error: "Offerte nicht gefunden." };
   let documentNumber = current.documentNumber;
   if (!current.documentNumber && (state === "Sent" || state === "Accepted")) {
+    const vatError = vatDraftBlocker(current, await loadVatContext());
+    if (vatError) return { error: vatError };
     documentNumber = await assignDocumentNumber("quote", id, { actor: session });
   }
   await prisma.quote.update({ where: { id }, data: { state } });
   await logAudit(session, "STATUS", "Quote", id, documentNumber ?? undefined, { from: current.state, to: state });
+  return {};
 }
 
 export async function deleteQuote(id: number, from?: string | null): Promise<{ error?: string }> {
@@ -213,7 +231,7 @@ export async function sendQuote(
 function findQuoteForConversion(quoteId: number) {
   return prisma.quote.findUnique({
     where: { id: quoteId },
-    include: { items: true, customer: { select: { paymentTermDays: true, archivedAt: true } } },
+    include: { items: true, vatLines: true, customer: { select: { paymentTermDays: true, archivedAt: true } } },
   });
 }
 
@@ -246,11 +264,81 @@ export async function convertQuoteToInvoice(
   }
 }
 
+/**
+ * VAT of the invoice made from a quote: copied as printed while it still fits the settings and the
+ * rates of the invoice, recalculated otherwise (switched on or off meanwhile, rate change).
+ */
+async function convertedVat(
+  quote: NonNullable<Awaited<ReturnType<typeof findQuoteForConversion>>>,
+  invoiceDate: Date,
+  context: Awaited<ReturnType<typeof loadVatContext>>
+) {
+  if (isVatCurrent({ ...quote, date: invoiceDate }, context)) {
+    if (!quote.vatNumber) return { recalculated: false, totalAmount: quote.totalAmount, document: {}, items: [] };
+    return {
+      recalculated: false,
+      totalAmount: quote.totalAmount,
+      document: {
+        vatNumber: quote.vatNumber,
+        serviceFrom: quote.serviceFrom,
+        serviceTo: quote.serviceTo,
+        vatLines: {
+          create: quote.vatLines.map(({ vatCode, vatPercent, netAmount, vatAmount }) => ({
+            vatCode,
+            vatPercent,
+            netAmount,
+            vatAmount,
+          })),
+        },
+      },
+      items: quote.items.map(({ vatCode, vatPercent }) => ({ vatCode, vatPercent })),
+    };
+  }
+
+  const options = await loadTotalOptions();
+  const discountPercent = quote.discountPercent.toNumber();
+  const items = quote.items.map((item) => ({
+    quantity: item.quantity.toNumber(),
+    unitPrice: item.unitPrice.toNumber(),
+    discountPercent: item.discountPercent.toNumber(),
+    vatCode: item.vatCode ?? ("Normal" as const),
+  }));
+  if (!context) {
+    return {
+      recalculated: true,
+      totalAmount: calculateInvoiceTotal(items, discountPercent, options),
+      document: {},
+      items: [],
+    };
+  }
+  const result = applyVat({
+    items,
+    discountPercent,
+    vatNumber: context.vatNumber,
+    rates: vatRatesOn(vatDateOf({ date: invoiceDate, serviceTo: quote.serviceTo })),
+    options,
+  });
+  return {
+    recalculated: true,
+    totalAmount: result.totalAmount,
+    document: {
+      vatNumber: result.vat.vatNumber,
+      serviceFrom: quote.serviceFrom,
+      serviceTo: quote.serviceTo,
+      vatLines: { create: result.vat.lines.map(vatLineColumns) },
+    },
+    items: result.items.map(({ vatCode, vatPercent }) => ({ vatCode, vatPercent })),
+  };
+}
+
 async function convertLocked(
   session: Awaited<ReturnType<typeof requireEditor>>,
   quote: NonNullable<Awaited<ReturnType<typeof findQuoteForConversion>>>,
   quoteId: number
 ): Promise<{ error?: string }> {
+  const vatContext = await loadVatContext();
+  const vatError = vatDraftBlocker(quote, vatContext);
+  if (vatError) return { error: vatError };
 
   const settings = await prisma.applicationSettings.findFirst();
   const paymentTermDays = effectivePaymentTermDays(quote.customer, settings?.defaultPaymentTermDays ?? 30);
@@ -258,6 +346,15 @@ async function convertLocked(
   const today = new Date();
   const dueDate = new Date(today);
   dueDate.setDate(dueDate.getDate() + paymentTermDays);
+
+  // Before the quote gets a number: a rate may be missing.
+  let vat: Awaited<ReturnType<typeof convertedVat>>;
+  try {
+    vat = await convertedVat(quote, today, vatContext);
+  } catch (err) {
+    if (err instanceof VatRateMissingError) return { error: err.message };
+    throw err;
+  }
 
   const quoteNumber =
     quote.documentNumber ?? (await assignDocumentNumber("quote", quoteId, { actor: session }));
@@ -272,7 +369,8 @@ async function convertLocked(
         customUserText: quote.customUserText,
         date: today,
         dueDate,
-        totalAmount: quote.totalAmount,
+        totalAmount: vat.totalAmount,
+        ...vat.document,
         discountPercent: quote.discountPercent,
         senderProfileId: quote.senderProfileId,
         state: "Draft",
@@ -284,7 +382,7 @@ async function convertLocked(
 
     if (quote.items.length > 0) {
       await tx.item.createMany({
-        data: quote.items.map((item) => ({
+        data: quote.items.map((item, i) => ({
           invoiceId: invoice.id,
           name: item.name,
           description: item.description,
@@ -295,6 +393,7 @@ async function convertLocked(
           totalAmount: item.totalAmount,
           customText: item.customText,
           categoryId: item.categoryId,
+          ...vat.items[i],
         })),
       });
     }
@@ -308,10 +407,15 @@ async function convertLocked(
   await logAudit(session, "CREATE", "Invoice", newInvoiceId!, undefined, {
     fromQuoteId: quoteId,
     fromQuote: quoteNumber,
+    ...(vat.recalculated
+      ? { vatRecalculated: true, quoteTotal: quote.totalAmount.toNumber(), invoiceTotal: Number(vat.totalAmount) }
+      : {}),
   });
   await logAudit(session, "STATUS", "Quote", quoteId, quoteNumber, { from: quote.state, to: "Accepted" });
 
   revalidateTag(ANALYTICS_CACHE_TAG, { expire: 0 });
 
-  redirect(`/invoices/${newInvoiceId!}`);
+  // Only the amount matters to the user; a mere change of the VAT number is in the audit log.
+  const amountChanged = vat.recalculated && toRappen(vat.totalAmount) !== toRappen(quote.totalAmount);
+  redirect(`/invoices/${newInvoiceId!}${amountChanged ? "?flash=vat-recalculated" : ""}`);
 }

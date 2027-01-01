@@ -71,6 +71,9 @@ describe("createDocumentWithItems", () => {
     vi.mocked(prisma.invoice.create).mockResolvedValue({ id: 7 } as never);
     const result = await createDocumentWithItems({
       kind: "invoice",
+      vat: null,
+      serviceFrom: null,
+      serviceTo: null,
       customerId: 1,
       topic: null,
       customUserText: null,
@@ -89,6 +92,9 @@ describe("createDocumentWithItems", () => {
     vi.mocked(prisma.quote.create).mockResolvedValue({ id: 9 } as never);
     const result = await createDocumentWithItems({
       kind: "quote",
+      vat: null,
+      serviceFrom: null,
+      serviceTo: null,
       customerId: 1,
       topic: null,
       customUserText: null,
@@ -112,6 +118,9 @@ describe("createDocumentWithItems", () => {
     await expect(
       createDocumentWithItems({
         kind: "invoice",
+        vat: null,
+        serviceFrom: null,
+        serviceTo: null,
         customerId: 1,
         topic: null,
         customUserText: null,
@@ -141,6 +150,9 @@ describe("updateDocumentWithItems", () => {
 
     await updateDocumentWithItems(3, {
       kind: "quote",
+      vat: null,
+      serviceFrom: null,
+      serviceTo: null,
       customerId: 1,
       topic: null,
       customUserText: null,
@@ -158,6 +170,9 @@ describe("updateDocumentWithItems", () => {
   });
 
   const invoiceInput = {
+    vat: null,
+    serviceFrom: null,
+    serviceTo: null,
     kind: "invoice" as const,
     customerId: 1,
     topic: null,

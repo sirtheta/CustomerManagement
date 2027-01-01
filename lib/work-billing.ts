@@ -1,6 +1,7 @@
 import type { Unit } from "@prisma/client";
 import type { ItemData } from "@/components/items-editor-schema";
 import { calculateInvoiceTotal, calculateItemTotal, type TotalOptions } from "@/lib/calculations";
+import { calculateDocumentVat, type DocumentVat, type VatCode, type VatRates } from "@/lib/vat";
 import { isTimeUnit } from "@/lib/work-entries";
 
 /**
@@ -26,6 +27,7 @@ export type BillableService = {
   unit: Unit;
   unitPrice: number;
   categoryId: number | null;
+  vatCode?: VatCode;
 };
 
 export type BillingLine = {
@@ -38,6 +40,8 @@ export type BillingLine = {
   totalAmount: number;
   categoryId: number | null;
   priceMissing: boolean;
+  /** From the catalog service; free text lines have none and count as the normal rate. */
+  vatCode?: VatCode;
   entryIds: number[];
 };
 
@@ -86,6 +90,7 @@ export function buildBillingLines(
       categoryId: service?.categoryId ?? null,
       // Only lines without a usable catalog service: a catalog service that is free (price 0) is not "missing".
       priceMissing: service === null,
+      ...(service?.vatCode ? { vatCode: service.vatCode } : {}),
       entryIds: grouped.map((e) => e.id),
     };
   });
@@ -103,6 +108,16 @@ export function billingTotal(lines: BillingLine[], options: TotalOptions = {}): 
   );
 }
 
+/** The same preview for a company with VAT; `rates` = those of the last day worked. */
+export function billingVat(lines: BillingLine[], rates: VatRates, options: TotalOptions = {}): DocumentVat {
+  return calculateDocumentVat(
+    lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice, vatCode: l.vatCode ?? "Normal" })),
+    0,
+    rates,
+    options
+  );
+}
+
 export function toItemData(line: BillingLine): ItemData {
   return {
     name: line.name,
@@ -114,5 +129,6 @@ export function toItemData(line: BillingLine): ItemData {
     totalAmount: line.totalAmount,
     customText: "",
     categoryId: line.categoryId,
+    ...(line.vatCode ? { vatCode: line.vatCode } : {}),
   };
 }
