@@ -202,7 +202,7 @@ Einnahmen werden nach `Payment.date` gebucht, Teilzahlungen sind möglich. Es br
 4. **Auswertungen und Exporte:** Umsatz und Ausgaben netto, MWST und Vorsteuer getrennt.
 5. **Freischalten:** Schalter und MWST-Nummer in den Einstellungen, Handbuch, Hinweis in `SettingsForm.tsx`, `FEATURE_ANALYSE.md`, CLAUDE.md.
 
-**Der Schalter kommt zuletzt**, damit kein Release Rechnungen mit MWST, aber falsche Auswertungen erlaubt. Bis dahin wird `vatEnabled` nur in Tests gesetzt.
+Alle PRs gehen zuerst auf `develop` und werden dort auf der Testinstanz geprüft; `main` erhält alles gemeinsam. **Kein Release darf Rechnungen mit MWST, aber falsche Auswertungen erlauben.** Auf `develop` kommt der Schalter deshalb schon nach PR 2, damit man testen kann.
 
 ## Fertig, wenn
 
