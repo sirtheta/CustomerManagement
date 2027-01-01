@@ -34,6 +34,12 @@ describe("units", () => {
     expect(UNIT_PDF_LABELS.Liter).toBe("Liter");
   });
 
+  it("offers kilowatt hours for electricity, short enough for the PDF column", () => {
+    expect(UNIT_LABELS.KilowattHour).toBe("Kilowattstunde (kWh)");
+    expect(UNIT_SHORT_LABELS.KilowattHour).toBe("kWh");
+    expect(UNIT_PDF_LABELS.KilowattHour).toBe("kWh");
+  });
+
   it("sorts units by usage and keeps the fixed order for ties", () => {
     const sorted = sortUnitsByUsage(new Map<Unit, number>([["Liter", 5], ["Day", 2], ["Kilogram", 2]]));
     expect(sorted.slice(0, 4)).toEqual(["Liter", "Day", "Kilogram", "Hour"]);
