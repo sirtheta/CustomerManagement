@@ -1,6 +1,6 @@
 # Handoff: MWST für MWST-pflichtige Betriebe
 
-Stand: 1. Januar 2027. Status: **Grundsatzfragen entschieden, Design noch nicht im Detail freigegeben, kein Code geschrieben.**
+Stand: 1. Januar 2027. Status: **Design vom Auftraggeber freigegeben, kein Code geschrieben.** Umsetzungsplan: `docs/superpowers/plans/2027-01-01-mwst.md`.
 
 Diese Fassung wurde am 1. Januar 2027 gegen den Code (`199bca9`, v1.13.0) und gegen amtliche Texte geprüft und korrigiert. Was geändert wurde, steht am Ende unter «Prüfprotokoll».
 
@@ -10,7 +10,7 @@ Betriebe, die im MWST-Register eingetragen sind, sollen mit der App korrekte Rec
 
 Heute ist die MWST bewusst ausgeklammert (`FEATURE_ANALYSE.md`, Punkt 9 und R1; Hinweis in `SettingsForm.tsx`). Dieser Entscheid wird mit der Umsetzung aufgehoben.
 
-**So starten:** Design vom Auftraggeber freigeben lassen, dann Implementierungsplan. Die Arbeit betrifft die ganze App und gehört in mehrere PRs. Fachliche Rückfragen immer mit einem Zahlenbeispiel und einer Empfehlung stellen, ohne Buchhaltungswissen vorauszusetzen.
+**So starten:** PR 1 im Umsetzungsplan. Die Arbeit betrifft die ganze App und gehört in mehrere PRs. Fachliche Rückfragen immer mit einem Zahlenbeispiel und einer Empfehlung stellen, ohne Buchhaltungswissen vorauszusetzen.
 
 ## Entscheide des Auftraggebers (1. Januar 2027)
 
@@ -21,7 +21,8 @@ Heute ist die MWST bewusst ausgeklammert (`FEATURE_ANALYSE.md`, Punkt 9 und R1; 
 | Ausgaben | Vorsteuer wird im ersten Ausbau mitgebaut |
 | Erfassung der Vorsteuer | Bruttobetrag wie heute, Satz wählen; die App schlägt den MWST-Betrag vor, er lässt sich gemäss Beleg ändern |
 | Positionen ohne MWST | Zwei Codes: steuerbefreit (z. B. Export) und ausgenommen (z. B. Wohnungsmiete) |
-| Mahngebühren, Verzugszins | Ohne MWST; fachlich noch zu bestätigen. **Ergebnis der Prüfung:** Verzugszins bestätigt, Mahngebühren **nicht** bestätigt (MWST-Info 07, Ziff. 1.1). Neuer Entscheid nötig, siehe «Mahngebühren» |
+| Mahngebühren | **Inkl. MWST** (neuer Entscheid nach der Prüfung, MWST-Info 07, Ziff. 1.1): Der Kunde zahlt gleich viel, die Mahnung nennt den enthaltenen Satz. Der frühere Entscheid «ohne MWST» ist aufgehoben |
+| Verzugszins | Ohne MWST (bestätigt, MWST-Info 07, Ziff. 1.2) |
 
 ## Nicht Teil des ersten Ausbaus
 
@@ -57,7 +58,7 @@ Heute ist die MWST bewusst ausgeklammert (`FEATURE_ANALYSE.md`, Punkt 9 und R1; 
 | Keine Vorsteuer für ausgenommene Leistungen, Korrektur bei gemischter Nutzung | Art. 29 Abs. 1 und Art. 30 MWSTG | belegt |
 | Einfuhrsteuer ist abziehbar | Art. 28 Abs. 1 Bst. c MWSTG | belegt |
 | Verzugszins (Art. 104 OR) ohne MWST | MWST-Info 07, Ziff. 1.2; Art. 18 Abs. 2 Bst. i MWSTG | belegt |
-| **Mahngebühren gehören zum Entgelt** | MWST-Info 07, Ziff. 1.1 | belegt, **widerspricht dem bisherigen Entscheid** |
+| **Mahngebühren gehören zum Entgelt** | MWST-Info 07, Ziff. 1.1 | belegt; der Entscheid wurde angepasst |
 | Standard ist die Abrechnung nach Rechnungsstellung, nach Zahlungseingang nur auf Antrag | Art. 39 und 40 MWSTG | belegt, siehe «Zwei Abrechnungsarten» |
 
 Gelesen wurden: MWSTG mit Stand 1.1.2025 als Informationsfassung der ESTV ([PDF](https://www.estv.admin.ch/dam/de/sd-web/sc4WgPZIIElS/21019-mwstg-mit-aenderungen-de.pdf), nicht die amtliche Fassung; fedlex.admin.ch liess sich nicht automatisch lesen), [MWST-Info 07](https://www.swissvat.ch/fileadmin/user_upload/MI_07_17.09.2025.pdf) (17.9.2025) und [MWST-Info 16](https://www.swissvat.ch/fileadmin/user_upload/MI16_06.02.2025.pdf) (6.2.2025), beides ESTV-Publikationen als Kopie bei swissvat.ch. Spätere Änderungen sind nicht ausgeschlossen.
@@ -119,7 +120,7 @@ Gutschriften rechnen mit positiven Beträgen und werden danach gespiegelt, wie h
 
 ### Mahngebühren
 
-Die ESTV zählt Mahngebühren zum Entgelt. Vorschlag: Der Kunde zahlt gleich viel wie heute, auf der Mahnung steht neu «Mahngebühr (inkl. 8.1 % MWST) CHF 20.00»; darin stecken 1.50 MWST. Schliesst das Entgelt die Steuer ein, genügt die Angabe des Satzes (Art. 26 Abs. 2 Bst. f). Satz: der Satz der Rechnung; bei mehreren Sätzen der Normalsatz (MWST-Info 16, Ziff. 2.4.3, Nebenkosten); bei nur befreiten oder ausgenommenen Positionen kein Hinweis. Dass die Gebühr dem Satz der Leistung folgt, ist nur mit einer Sekundärquelle belegt. Verzugszins bleibt ohne MWST.
+Die ESTV zählt Mahngebühren zum Entgelt. Entscheid: Der Kunde zahlt gleich viel wie heute, auf der Mahnung steht neu «Mahngebühr (inkl. 8.1 % MWST) CHF 20.00»; darin stecken 1.50 MWST. Schliesst das Entgelt die Steuer ein, genügt die Angabe des Satzes (Art. 26 Abs. 2 Bst. f). Satz: der Satz der Rechnung; bei mehreren Sätzen der Normalsatz (MWST-Info 16, Ziff. 2.4.3, Nebenkosten); bei nur befreiten oder ausgenommenen Positionen kein Hinweis. Dass die Gebühr dem Satz der Leistung folgt, ist nur mit einer Sekundärquelle belegt. Verzugszins bleibt ohne MWST.
 
 Grenze: Die App bucht Mahngebühren nicht. Ihre MWST erscheint deshalb in keiner Auswertung; das Handbuch weist darauf hin.
 
