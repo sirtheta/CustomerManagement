@@ -5,6 +5,8 @@ import prisma from "@/lib/prisma";
 import { buildCsv, csvResponse } from "@/lib/csv-export";
 import { QuoteState, UserRole } from "@prisma/client";
 import { z } from "zod";
+import { loadVatContext } from "@/lib/vat-document";
+import { documentVatColumns } from "@/lib/vat-reporting";
 import { documentLabel } from "@/lib/document-display";
 import { quoteStateLabels } from "@/lib/document-states";
 import { customerDisplayName } from "@/lib/customer-display";
@@ -49,11 +51,12 @@ export async function GET(request: Request) {
           }
         : {}),
     },
-    include: { customer: true },
+    include: { customer: true, vatLines: { select: { vatAmount: true } } },
     orderBy: { date: "desc" },
   });
 
-  const headers = ["Nummer", "Datum", "Gültig bis", "Kunde", "Betrag (CHF)", "Status"];
+  const vat = documentVatColumns(quotes, (await loadVatContext(prisma)) !== null);
+  const headers = ["Nummer", "Datum", "Gültig bis", "Kunde", "Betrag (CHF)", "Status", ...vat.headers];
   const rows = quotes.map((q) => [
     documentLabel(q.documentNumber),
     q.date.toLocaleDateString("de-CH"),
@@ -61,6 +64,7 @@ export async function GET(request: Request) {
     customerDisplayName(q.customer),
     q.totalAmount.toNumber().toFixed(2),
     quoteStateLabels[q.state],
+    ...vat.row(q),
   ]);
 
   const today = new Date().toISOString().slice(0, 10);

@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import { ANALYTICS_CACHE_TAG } from "@/lib/cache-tags";
 import { sumOpenAmount } from "@/lib/payments";
 import { toRappen } from "@/lib/calculations";
+import { documentNet, expenseNet, loadPaymentVat, totalPaymentVat, type PaymentVat } from "@/lib/vat-reporting";
 import { customerDisplayName } from "@/lib/customer-display";
 import { documentLabel } from "@/lib/document-display";
 export { categoryParamValue } from "./analytics-utils";
@@ -22,6 +23,7 @@ export type DrilldownInvoice = {
   customerId: number;
   customerName: string;
   date: string;
+  /** Without VAT. */
   totalAmount: number;
   state: InvoiceState;
 };
@@ -32,6 +34,7 @@ const DRILLDOWN_SELECT = {
   customerId: true,
   date: true,
   totalAmount: true,
+  vatLines: { select: { vatAmount: true } },
   state: true,
   customer: {
     select: {
@@ -52,6 +55,7 @@ function mapInvoice(inv: {
   customerId: number;
   date: Date;
   totalAmount: { toNumber(): number };
+  vatLines: { vatAmount: { toNumber(): number } }[];
   state: InvoiceState;
   customer: { company: string | null; contactPerson: string | null; contactInsteadOfCompany: boolean };
 }): DrilldownInvoice {
@@ -61,7 +65,7 @@ function mapInvoice(inv: {
     customerId: inv.customerId,
     customerName: customerDisplayName(inv.customer),
     date: formatDateIso(inv.date),
-    totalAmount: inv.totalAmount.toNumber(),
+    totalAmount: documentNet(inv),
     state: inv.state,
   };
 }
@@ -161,6 +165,7 @@ export function allocatePayment<T extends { totalAmount: { toNumber(): number } 
 }
 
 const PAYMENT_ALLOCATION_SELECT = {
+  id: true,
   date: true,
   amount: true,
   invoice: {
@@ -191,18 +196,27 @@ function paymentsInYear(year: number) {
   });
 }
 
+function paymentVatInYear(year: number): Promise<PaymentVat> {
+  const { start, end } = yearBounds(year);
+  return loadPaymentVat(prisma, { gte: start, lt: end });
+}
+
+function netRappen(payment: { id: number; amount: { toNumber(): number } }, paymentVat: PaymentVat): number {
+  return toRappen(payment.amount) - (paymentVat.get(payment.id) ?? 0);
+}
+
 const NO_ITEMS_LABEL = "Ohne Positionen";
 
 export async function fetchDrilldownIncomeItems(
   year: number,
   categoryId: number | null,
 ): Promise<DrilldownIncomeItem[]> {
-  const payments = await paymentsInYear(year);
+  const [payments, paymentVat] = await Promise.all([paymentsInYear(year), paymentVatInYear(year)]);
 
   // One row per item (or per itemless invoice), summed over the year's payments.
   const rows = new Map<number, DrilldownIncomeItem & { rappen: number; lastPaid: Date }>();
   for (const p of payments) {
-    for (const share of allocatePayment<AllocItem>(toRappen(p.amount), p.invoice.items)) {
+    for (const share of allocatePayment<AllocItem>(netRappen(p, paymentVat), p.invoice.items)) {
       if ((share.item?.category?.categoryId ?? null) !== categoryId) continue;
       // Negative ids keep itemless invoices apart from real item ids.
       const key = share.item ? share.item.id : -p.invoice.id;
@@ -238,14 +252,14 @@ export async function fetchDrilldownExpenses(
   const expenses = await prisma.expense.findMany({
     where: { categoryId, date: { gte: yearStart, lt: yearEnd } },
     orderBy: { date: "desc" },
-    select: { id: true, date: true, description: true, amount: true },
+    select: { id: true, date: true, description: true, amount: true, vatAmount: true },
   });
 
   return expenses.map((exp) => ({
     id: exp.id,
     date: formatDateIso(exp.date),
     description: exp.description,
-    amount: exp.amount.toNumber(),
+    amount: expenseNet(exp),
   }));
 }
 
@@ -261,7 +275,10 @@ export type CategoryCombined = {
   total: number;
 };
 
+/** Amounts without VAT, except `outstanding`: customers owe the gross amount. */
 export type AnalyticsData = {
+  /** The year contains VAT, whether it is switched on or not. */
+  hasVat: boolean;
   annualRevenue: number;
   outstanding: number;
   outstandingCount: number;
@@ -357,6 +374,7 @@ async function fetchAnalyticsDataUncached(year: number): Promise<AnalyticsData> 
     openResult,
     allNonDraftInvoices,
     paidInYear,
+    paymentVat,
     invoiceDateRange,
     expenseRows,
   ] = await Promise.all([
@@ -367,20 +385,22 @@ async function fetchAnalyticsDataUncached(year: number): Promise<AnalyticsData> 
     sumOpenAmount(prisma),
     prisma.invoice.findMany({
       where: { state: { notIn: [InvoiceState.Draft] }, creditNoteForId: null, date: { gte: yearStart, lt: yearEnd } },
-      select: { state: true, totalAmount: true },
+      select: { state: true, totalAmount: true, vatLines: { select: { vatAmount: true } } },
     }),
     paymentsInYear(year),
+    paymentVatInYear(year),
     prisma.invoice.aggregate({ _min: { date: true }, _max: { date: true } }),
     prisma.expense.findMany({
       where: { date: { gte: yearStart, lt: yearEnd } },
       select: {
         amount: true,
+        vatAmount: true,
         category: { select: { categoryId: true, name: true, colorHex: true } },
       },
     }),
   ]);
 
-  const annualRevenue = annualRevenueResult._sum.amount?.toNumber() ?? 0;
+  const annualRevenue = (annualRevenueResult._sum.amount?.toNumber() ?? 0) - totalPaymentVat(paymentVat);
   const outstanding = openResult.amount;
   const outstandingCount = openResult.count;
 
@@ -388,18 +408,18 @@ async function fetchAnalyticsDataUncached(year: number): Promise<AnalyticsData> 
   const paid = allNonDraftInvoices.filter((i) => i.state === InvoiceState.Paid);
   const avgInvoiceAmount =
     nonCanceled.length > 0
-      ? nonCanceled.reduce((sum, i) => sum + i.totalAmount.toNumber(), 0) / nonCanceled.length
+      ? nonCanceled.reduce((sum, i) => sum + documentNet(i), 0) / nonCanceled.length
       : 0;
   const paymentRate = nonCanceled.length > 0 ? (paid.length / nonCanceled.length) * 100 : 0;
 
   const monthlyMap = new Array(12).fill(0) as number[];
   for (const p of paidInYear) {
-    monthlyMap[new Date(p.date).getMonth()] += p.amount.toNumber();
+    monthlyMap[new Date(p.date).getMonth()] += netRappen(p, paymentVat) / 100;
   }
 
   const totalsByCustomer = new Map<number, number>();
   for (const p of paidInYear) {
-    totalsByCustomer.set(p.invoice.customerId, (totalsByCustomer.get(p.invoice.customerId) ?? 0) + p.amount.toNumber());
+    totalsByCustomer.set(p.invoice.customerId, (totalsByCustomer.get(p.invoice.customerId) ?? 0) + netRappen(p, paymentVat) / 100);
   }
   const topCustomerGroups = [...totalsByCustomer.entries()]
     .map(([customerId, total]) => ({ customerId, total }))
@@ -414,14 +434,14 @@ async function fetchAnalyticsDataUncached(year: number): Promise<AnalyticsData> 
   // Summed in Rappen so the categories add up exactly to the annual revenue.
   const incomeByCategory = groupByCategory(
     paidInYear.flatMap((p) =>
-      allocatePayment<AllocItem>(toRappen(p.amount), p.invoice.items).map((share) => ({
+      allocatePayment<AllocItem>(netRappen(p, paymentVat), p.invoice.items).map((share) => ({
         amount: share.rappen,
         category: share.item?.category ?? null,
       })),
     ),
   ).map((c) => ({ ...c, total: c.total / 100 }));
   const expensesByCategory = groupByCategory(
-    expenseRows.map((exp) => ({ amount: exp.amount.toNumber(), category: exp.category })),
+    expenseRows.map((exp) => ({ amount: expenseNet(exp), category: exp.category })),
   );
   const combinedByCategory = combineCategoryAmounts(incomeByCategory, expensesByCategory);
 
@@ -451,6 +471,10 @@ async function fetchAnalyticsDataUncached(year: number): Promise<AnalyticsData> 
   );
 
   return {
+    hasVat:
+      paymentVat.size > 0 ||
+      allNonDraftInvoices.some((i) => i.vatLines.length > 0) ||
+      expenseRows.some((exp) => exp.vatAmount != null),
     annualRevenue,
     outstanding,
     outstandingCount,

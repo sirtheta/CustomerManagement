@@ -5,6 +5,8 @@ import prisma from "@/lib/prisma";
 import { buildCsv, csvResponse } from "@/lib/csv-export";
 import { InvoiceState, UserRole } from "@prisma/client";
 import { z } from "zod";
+import { loadVatContext } from "@/lib/vat-document";
+import { documentVatColumns } from "@/lib/vat-reporting";
 import { documentLabel } from "@/lib/document-display";
 import { invoiceStateLabels } from "@/lib/document-states";
 import { customerDisplayName } from "@/lib/customer-display";
@@ -47,11 +49,12 @@ export async function GET(request: Request) {
           }
         : {}),
     },
-    include: { customer: true, creditNoteFor: { select: { documentNumber: true } } },
+    include: { customer: true, vatLines: { select: { vatAmount: true } }, creditNoteFor: { select: { documentNumber: true } } },
     orderBy: { date: "desc" },
   });
 
-  const headers = ["Nummer", "Datum", "Fälligkeit", "Kunde", "Betrag (CHF)", "Status", "Gutschrift zu"];
+  const vat = documentVatColumns(invoices, (await loadVatContext(prisma)) !== null);
+  const headers = ["Nummer", "Datum", "Fälligkeit", "Kunde", "Betrag (CHF)", "Status", "Gutschrift zu", ...vat.headers];
   const rows = invoices.map((inv) => [
     documentLabel(inv.documentNumber),
     inv.date.toLocaleDateString("de-CH"),
@@ -60,6 +63,7 @@ export async function GET(request: Request) {
     inv.totalAmount.toNumber().toFixed(2),
     invoiceStateLabels[inv.state],
     inv.creditNoteFor ? documentLabel(inv.creditNoteFor.documentNumber) : "",
+    ...vat.row(inv),
   ]);
 
   const today = new Date().toISOString().slice(0, 10);
