@@ -89,7 +89,7 @@ docker run -d \
 
 ### Testinstanz (Branch `develop`)
 
-Jeder Push auf `develop` baut das Image `:develop` (und `:develop-<sha>`). Produktion bleibt auf `:latest`. Die Testinstanz läuft mit `docker-compose.test.yml` auf Port 3001, mit eigenen Daten in `data-test` und ohne E-Mail- und Telegram-Versand.
+Jeder Push auf `develop` baut das Image `:develop` (und `:develop-<sha>`). Produktion bleibt auf `:latest`. Welcher Stand läuft, steht unter *Einstellungen → Version*, z. B. «v1.13.0 · develop 145075f» mit dem Hinweis «Testversion». Die Testinstanz läuft mit `docker-compose.test.yml` auf Port 3001, mit eigenen Daten in `data-test` und ohne E-Mail- und Telegram-Versand.
 
 ```bash
 mkdir -p ~/customer-management-test && cd ~/customer-management-test

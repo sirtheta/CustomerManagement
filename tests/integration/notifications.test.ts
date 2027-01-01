@@ -51,6 +51,7 @@ function baseSettings() {
     moduleAnalytics: true,
     moduleTimeTracking: true,
     roundTotalTo5Rappen: false,
+    vatEnabled: false,
     pdfTheme: null,
     companyInformationId: 1,
     companyInfo: {
@@ -65,6 +66,7 @@ function baseSettings() {
       companyEmail: null,
       companyPhone: null,
       companyIBAN: null,
+      vatNumber: null,
       companyLogo: null,
     },
   };
