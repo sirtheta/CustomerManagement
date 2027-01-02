@@ -139,7 +139,7 @@ export default function PendingEmailRow(props: Props) {
           {state?.error && (
             <p className="text-sm text-destructive">{state.error}</p>
           )}
-          <div className="flex justify-between items-center gap-2 pt-1">
+          <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
             <ConfirmDialog
               title="Abo-Rechnung verwerfen"
               description="Entwurf und wartende E-Mail löschen? Die Abo-Periode wird übersprungen, das nächste Datum gilt bereits."
@@ -152,7 +152,7 @@ export default function PendingEmailRow(props: Props) {
               <Trash2Icon className="size-4 mr-1.5" />
               Verwerfen
             </ConfirmDialog>
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
