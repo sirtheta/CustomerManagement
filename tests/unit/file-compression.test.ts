@@ -5,9 +5,9 @@ import PDFDocument from "pdfkit";
 import {
   compressUpload,
   isSignedPdf,
-  MAX_IMAGE_DIMENSION,
   ghostscriptBinary,
 } from "@/lib/file-compression";
+import { MAX_IMAGE_DIMENSION } from "@/lib/image-limits";
 
 /** Noisy RGB image, so JPEG/PNG cannot shrink it trivially. */
 async function noisyImage(width: number, height: number, format: "jpeg" | "png") {

@@ -1,5 +1,5 @@
-import { matchesMagicBytes } from "@/lib/file-validation";
-import { compressUpload } from "@/lib/file-compression";
+import { prepareUpload } from "@/lib/upload-prepare";
+import { isHeicExtension } from "@/lib/heic";
 
 export const MAX_RECEIPT_SIZE = 5 * 1024 * 1024; // 5 MB
 
@@ -23,8 +23,8 @@ function getExtension(filename: string): string {
 }
 
 /**
- * Validates the uploaded receipt files (PDF or JPG/PNG, max. 5 MB, content
- * must match the extension). Empty file inputs are skipped. Returns either
+ * Validates the uploaded receipt files (PDF, JPG/PNG or HEIC, which is stored as
+ * JPG; max. 5 MB, content must match the extension). Empty file inputs are skipped. Returns either
  * the files ready to store or a German error message for the first bad file.
  */
 export async function readReceipts(
@@ -38,15 +38,13 @@ export async function readReceipts(
       return { error: `Beleg zu gross (max. 5 MB): ${entry.name}` };
 
     const ext = getExtension(entry.name);
-    if (!RECEIPT_MIME_TYPES[ext])
-      return { error: `Dateityp nicht erlaubt (nur PDF, JPG, PNG): ${entry.name}` };
+    if (!RECEIPT_MIME_TYPES[ext] && !isHeicExtension(ext))
+      return { error: `Dateityp nicht erlaubt (nur PDF, JPG, PNG, HEIC): ${entry.name}` };
 
     const raw = new Uint8Array(await entry.arrayBuffer());
-    if (!matchesMagicBytes(ext, raw))
-      return { error: `Dateiinhalt entspricht nicht dem Dateityp ${ext}: ${entry.name}` };
-
-    const content = (await compressUpload(ext, raw)) as Uint8Array<ArrayBuffer>;
-    receipts.push({ name: entry.name, fileType: ext, size: content.length, content });
+    const file = await prepareUpload(entry.name, ext, raw);
+    if ("error" in file) return file;
+    receipts.push({ name: file.name, fileType: file.ext, size: file.bytes.length, content: file.bytes });
   }
   return { receipts };
 }

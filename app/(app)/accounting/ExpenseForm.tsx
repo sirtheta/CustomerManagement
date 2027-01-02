@@ -233,13 +233,13 @@ export default function ExpenseForm({ expense, categories, receipts = [], canDel
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="receipts">Belege (PDF, JPG, PNG, je max. 5 MB)</Label>
+              <Label htmlFor="receipts">Belege (PDF, JPG, PNG, HEIC, je max. 5 MB)</Label>
               <Input
                 id="receipts"
                 name="receipts"
                 type="file"
                 multiple
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic,image/heif"
               />
               {receipts.length > 0 && (
                 <ul className="mt-2 space-y-1 text-sm">
