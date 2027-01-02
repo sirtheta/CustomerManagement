@@ -88,6 +88,7 @@ npm run db:seed             # faker data, dev only
 
 ### Upload compression (`lib/file-compression.ts`)
 - `compressUpload(ext, bytes)` runs after the magic-byte check in `uploadDocument` and `readReceipts` (customer documents, expense receipts): JPG/PNG via sharp (longest edge ≤1600 px, JPEG q80, EXIF orientation applied, metadata dropped), PDF via Ghostscript `/ebook` (150 dpi). Result used only if ≥10 % smaller; anything else, any error, missing Ghostscript (`GHOSTSCRIPT_BIN`, default `gs`/`gswin64c`, logged once) or signed PDF (`/ByteRange`) → original bytes. Never throws. Original not kept, existing files not recompressed. Archived invoice/reminder PDFs are never touched. Docker runner installs `ghostscript`
+- Both callers go through `prepareUpload` (`lib/upload-prepare.ts`: magic bytes, then compression). HEIC/HEIF (`lib/heic.ts`) is always stored as `.jpg`: decoded by `heic-decode` in a worker thread (synchronous, several hundred MB for 50 MP), one at a time, ≤50 MP. A failed conversion refuses the upload, unlike compression. Logos do not accept HEIC
 
 ### Customer model (`lib/customer-billing.ts`, `customer-uid.ts`, `customer-number.ts`, `salutation.ts`)
 - `customerNumber` from 1001 (max+1, retry on P2002), immutable after creation. `uid` normalized `CHE-…` with mod-11 check. Billing address kept only if street, zip and city set; `billingName` ≤70 chars. `paymentTermDays` null = default

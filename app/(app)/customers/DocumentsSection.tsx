@@ -50,7 +50,7 @@ function fileLabel(ext: string): { label: string; color: string } {
   }
 }
 
-const ACCEPTED = ".pdf,.jpg,.jpeg,.png,.gif,.bmp,.docx,.txt,.md,.xlsx,.pptx,.zip,.rar,.7z";
+const ACCEPTED = ".pdf,.jpg,.jpeg,.png,.heic,.heif,.gif,.bmp,.docx,.txt,.md,.xlsx,.pptx,.zip,.rar,.7z";
 
 function UploadForm({ customerId }: { customerId: number }) {
   const [formState, formAction, isPendingForm] = useActionState(
