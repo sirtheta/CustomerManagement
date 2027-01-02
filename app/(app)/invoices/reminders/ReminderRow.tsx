@@ -156,7 +156,7 @@ export default function ReminderRow(props: Props) {
                 : "Noch keine Mahnung versendet"}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {!props.lastLevelSent && (
               <Button
                 variant="outline"
@@ -220,9 +220,9 @@ export default function ReminderRow(props: Props) {
           {state?.error && (
             <p className="text-sm text-destructive">{state.error}</p>
           )}
-          <div className="flex justify-between items-center gap-2 pt-1">
+          <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
             <SnoozeButton cooldownDays={cooldownDays} pending={dismissing} onClick={snooze} />
-            <Button type="submit" size="sm" disabled={isPending}>
+            <Button type="submit" size="sm" className="ml-auto" disabled={isPending}>
               <SendIcon className="size-4 mr-1.5" />
               {isPending ? "Wird gesendet…" : `${levelLabel} senden`}
             </Button>
