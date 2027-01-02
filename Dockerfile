@@ -88,6 +88,8 @@ COPY --from=builder --chown=nextjs:nodejs /app/lib/data ./lib/data
 
 # Full production node_modules (native modules already compiled for target platform)
 COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
+# Loaded from a worker source string (lib/heic.ts), so the app build would not notice it missing.
+RUN node -e "require('libheif-js/wasm-bundle')"
 
 # Prisma WASM query engine (platform-independent, generated in builder)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma

@@ -1,6 +1,6 @@
 import { matchesMagicBytes } from "@/lib/file-validation";
 import { compressUpload } from "@/lib/file-compression";
-import { convertHeicToJpeg, isHeicContent, isHeicExtension } from "@/lib/heic";
+import { convertHeicToJpeg, HeicTooLargeError, isHeicContent, isHeicExtension, MAX_HEIC_PIXELS } from "@/lib/heic";
 import logger from "@/lib/logger";
 
 export type PreparedUpload = { name: string; ext: string; bytes: Uint8Array<ArrayBuffer> };
@@ -23,6 +23,8 @@ export async function prepareUpload(
       const bytes = (await convertHeicToJpeg(raw)) as Uint8Array<ArrayBuffer>;
       return { name: `${name.slice(0, -ext.length)}.jpg`, ext: ".jpg", bytes };
     } catch (err) {
+      if (err instanceof HeicTooLargeError)
+        return { error: `HEIC-Foto zu gross (max. ${MAX_HEIC_PIXELS / 1_000_000} Megapixel): ${name}` };
       logger.warn({ err }, "HEIC conversion failed, upload refused");
       return { error: `HEIC-Foto konnte nicht umgewandelt werden. Bitte als JPG hochladen: ${name}` };
     }

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { convertHeicToJpeg, isHeicContent } from "@/lib/heic";
+import { convertHeicToJpeg, HeicTooLargeError, isHeicContent } from "@/lib/heic";
 import { prepareUpload } from "@/lib/upload-prepare";
 import { readReceipts } from "@/lib/expense-receipts";
 
@@ -40,6 +40,30 @@ describe("convertHeicToJpeg", () => {
   });
 });
 
+describe("convertHeicToJpeg – special files", () => {
+  it("takes the primary picture of a file with several", async () => {
+    // red 64x48, blue 80x60 (primary), green 96x64
+    const jpeg = await convertHeicToJpeg(fixture("photo-multiple.heic"));
+    const meta = await sharp(Buffer.from(jpeg)).metadata();
+    expect([meta.width, meta.height]).toEqual([80, 60]);
+    expect(await pixel(jpeg, 40, 30)).toBe("blue");
+  });
+
+  it("keeps the colour profile, so Display P3 colours are not washed out", async () => {
+    const jpeg = Buffer.from(await convertHeicToJpeg(fixture("photo-display-p3.heic")));
+    expect((await sharp(jpeg).metadata()).icc).toBeDefined();
+    // sharp converts to sRGB using the profile; ignoring it gives about (212, 61, 52)
+    const [r, g, b] = await sharp(jpeg).extract({ left: 20, top: 20, width: 1, height: 1 }).raw().toBuffer();
+    expect(r).toBeGreaterThan(222);
+    expect(g).toBeLessThan(52);
+    expect(b).toBeLessThan(48);
+  });
+
+  it("refuses photos above the pixel limit before decoding them", async () => {
+    await expect(convertHeicToJpeg(fixture("photo-64mp.heic"))).rejects.toThrow(HeicTooLargeError);
+  });
+});
+
 describe("isHeicContent", () => {
   it("recognises HEIC and refuses other files, including AVIF", () => {
     expect(isHeicContent(photo)).toBe(true);
@@ -58,6 +82,11 @@ describe("prepareUpload", () => {
   it("refuses a HEIC photo that cannot be converted instead of storing it", async () => {
     const result = await prepareUpload("kaputt.heic", ".heic", photo.slice(0, 200));
     expect(result).toEqual({ error: expect.stringContaining("kaputt.heic") });
+  });
+
+  it("says so when a HEIC photo is too large", async () => {
+    const result = await prepareUpload("gross.heic", ".heic", fixture("photo-64mp.heic"));
+    expect(result).toEqual({ error: "HEIC-Foto zu gross (max. 50 Megapixel): gross.heic" });
   });
 
   it("refuses files whose content does not match the extension", async () => {
