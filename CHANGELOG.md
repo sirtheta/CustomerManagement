@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.1](https://github.com/sirtheta/CustomerManagement/compare/customer-management-v1.13.0...customer-management-v1.13.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **invoices:** wrap card action buttons on narrow screens ([#272](https://github.com/sirtheta/CustomerManagement/issues/272)) ([9e93eeb](https://github.com/sirtheta/CustomerManagement/commit/9e93eebd7d217cabf051c2e82669680e01ee5308))
+
 ## [1.13.0](https://github.com/sirtheta/CustomerManagement/compare/customer-management-v1.12.0...customer-management-v1.13.0) (2027-01-01)
 
 
