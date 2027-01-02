@@ -4,8 +4,8 @@ import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/hooks/use-action-toast";
 import { requireAdmin, requireEditor } from "@/lib/permissions";
-import { matchesMagicBytes } from "@/lib/file-validation";
-import { compressUpload } from "@/lib/file-compression";
+import { prepareUpload } from "@/lib/upload-prepare";
+import { isHeicExtension } from "@/lib/heic";
 import { logAudit } from "@/lib/audit";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -45,28 +45,25 @@ export async function uploadDocument(
     return { error: `Datei zu gross (max. 5 MB): ${file.name}` };
 
   const ext = getExtension(file.name);
-  if (!ALLOWED_TYPES[ext])
+  if (!ALLOWED_TYPES[ext] && !isHeicExtension(ext))
     return { error: `Dateityp nicht erlaubt: ${ext || file.name}` };
 
   const raw = new Uint8Array(await file.arrayBuffer());
-
-  if (!matchesMagicBytes(ext, raw))
-    return { error: `Dateiinhalt entspricht nicht dem Dateityp ${ext}` };
-
-  const bytes = (await compressUpload(ext, raw)) as Uint8Array<ArrayBuffer>;
+  const stored = await prepareUpload(file.name, ext, raw);
+  if ("error" in stored) return stored;
 
   const document = await prisma.document.create({
     data: {
       customerId,
-      name: file.name,
-      fileType: ext,
+      name: stored.name,
+      fileType: stored.ext,
       uploadDate: new Date(),
-      content: bytes,
+      content: stored.bytes,
       note: "",
     },
     select: { documentId: true },
   });
-  await logAudit(session, "CREATE", "CustomerDocument", document.documentId, file.name, { customerId });
+  await logAudit(session, "CREATE", "CustomerDocument", document.documentId, stored.name, { customerId });
 
   revalidatePath(`/customers/${customerId}`);
   return { success: true, _ts: Date.now() };

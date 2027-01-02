@@ -5,12 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import logger from "@/lib/logger";
+import { JPEG_QUALITY, MAX_IMAGE_DIMENSION } from "@/lib/image-limits";
 
 const execFileAsync = promisify(execFile);
 
-/** Longest edge of stored images in pixels (~135 dpi on A4). Smaller images are never enlarged. */
-export const MAX_IMAGE_DIMENSION = 1600;
-const JPEG_QUALITY = 80;
 /** A result is only used if it is at least this much smaller than the original. */
 const MIN_SAVING_RATIO = 0.9;
 const GHOSTSCRIPT_TIMEOUT_MS = 30_000;
