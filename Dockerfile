@@ -93,7 +93,16 @@ COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
 
 # Fail the build, not the running app, if a runtime module no longer loads.
-RUN node -e "require('@prisma/client'); require('@prisma/adapter-better-sqlite3'); new (require('better-sqlite3'))(':memory:'); require('sharp')({ create: { width: 8, height: 8, channels: 3, background: 'red' } }).jpeg().toBuffer().catch((e) => { console.error(e); process.exit(1); })"
+# The adapter ships its own copy of better-sqlite3, which is only loaded on connect().
+RUN node -e " \
+      const { PrismaBetterSqlite3 } = require('@prisma/adapter-better-sqlite3'); \
+      require('@prisma/client'); \
+      new (require('better-sqlite3'))(':memory:').close(); \
+      const image = { width: 8, height: 8, channels: 3, background: 'red' }; \
+      Promise.all([ \
+        new PrismaBetterSqlite3({ url: ':memory:' }).connect().then((db) => db.dispose()), \
+        require('sharp')({ create: image }).jpeg().toBuffer(), \
+      ]).catch((e) => { console.error(e); process.exit(1); })"
 
 # Persistent data directory for SQLite
 RUN mkdir -p /app/data && chown nextjs:nodejs /app/data
