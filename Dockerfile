@@ -29,6 +29,16 @@ COPY prisma.config.ts ./
 COPY prisma ./prisma
 RUN npm ci
 RUN npm prune --omit=dev
+# npm keeps the Prisma CLI and Playwright because @prisma/client and next list them as
+# optional peers. Nothing uses them at runtime (scripts/startup.js applies the migrations).
+# Do not replace this with --omit=optional: that also drops the prebuilt binaries of sharp
+# and of the Next.js image optimizer.
+RUN cd node_modules && rm -rf \
+      prisma mysql2 effect \
+      @prisma/config @prisma/dev @prisma/engines @prisma/engines-version \
+      @prisma/fetch-engine @prisma/get-platform @prisma/query-plan-executor \
+      @prisma/streams-local @prisma/studio-core @electric-sql \
+      playwright playwright-core @playwright
 
 # ── 3. Builder ────────────────────────────────────────────────────────────────
 FROM base AS builder
@@ -81,6 +91,9 @@ COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 
 # Prisma WASM query engine (platform-independent, generated in builder)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
+
+# Fail the build, not the running app, if a runtime module no longer loads.
+RUN node -e "require('@prisma/client'); require('@prisma/adapter-better-sqlite3'); new (require('better-sqlite3'))(':memory:'); require('sharp')({ create: { width: 8, height: 8, channels: 3, background: 'red' } }).jpeg().toBuffer().catch((e) => { console.error(e); process.exit(1); })"
 
 # Persistent data directory for SQLite
 RUN mkdir -p /app/data && chown nextjs:nodejs /app/data
